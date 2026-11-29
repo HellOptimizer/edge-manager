@@ -60,36 +60,77 @@ namespace EdgeManager
             try { Window.Icon = Res.Icon(); } catch { }
             Window.Title = AppInfo.Name + " " + AppInfo.Version;
 
+            // Éléments nommés de MainWindow.xaml (E lève une exception explicite si un nom manque).
             RootGrid = E<Grid>("RootGrid");
-            NavDashboard = E<RadioButton>("NavDashboard"); NavModules = E<RadioButton>("NavModules");
-            NavJournal = E<RadioButton>("NavJournal"); NavTools = E<RadioButton>("NavTools"); NavAbout = E<RadioButton>("NavAbout");
+            NavDashboard = E<RadioButton>("NavDashboard");
+            NavModules = E<RadioButton>("NavModules");
+            NavJournal = E<RadioButton>("NavJournal");
+            NavTools = E<RadioButton>("NavTools");
+            NavAbout = E<RadioButton>("NavAbout");
             NavItems = new[] { NavDashboard, NavModules, NavJournal, NavTools, NavAbout };
-            Pages = new FrameworkElement[] { E<FrameworkElement>("PageDashboard"), E<FrameworkElement>("PageModules"),
-                E<FrameworkElement>("PageJournal"), E<FrameworkElement>("PageTools"), E<FrameworkElement>("PageAbout") };
-            Banners = E<StackPanel>("Banners"); ModuleSummary = E<StackPanel>("ModuleSummary"); ModuleCards = E<StackPanel>("ModuleCards");
-            ToolRows = E<StackPanel>("ToolRows"); SearchPanel = E<StackPanel>("SearchPanel"); HeroMeta = E<WrapPanel>("HeroMeta");
-            HeroHalo = E<Ellipse>("HeroHalo"); HeroRing = E<Ellipse>("HeroRing"); SideStatusDot = E<Ellipse>("SideStatusDot");
-            HeroIcon = E<TextBlock>("HeroIcon"); HeroTitle = E<TextBlock>("HeroTitle"); HeroText = E<TextBlock>("HeroText");
-            HeroBusy = E<Grid>("HeroBusy"); HeroBusyText = E<TextBlock>("HeroBusyText"); HeroBusyPct = E<TextBlock>("HeroBusyPct");
-            HeroSpinner = E<Grid>("HeroSpinner"); TitleSpinner = E<Grid>("TitleSpinner");
-            PresetHint = E<TextBlock>("PresetHint"); TitleText = E<TextBlock>("TitleText");
-            SideStatusText = E<TextBlock>("SideStatusText"); SideVersion = E<TextBlock>("SideVersion");
-            TileEdgeValue = E<TextBlock>("TileEdgeValue"); TileEdgeSub = E<TextBlock>("TileEdgeSub");
-            TileWvValue = E<TextBlock>("TileWvValue"); TileWvSub = E<TextBlock>("TileWvSub");
-            TileBrowserValue = E<TextBlock>("TileBrowserValue"); TileBrowserSub = E<TextBlock>("TileBrowserSub");
-            TileProcValue = E<TextBlock>("TileProcValue"); TileProcSub = E<TextBlock>("TileProcSub");
-            ToastIcon = E<TextBlock>("ToastIcon"); ToastText = E<TextBlock>("ToastText"); Toast = E<Border>("Toast");
-            AboutVersion = E<TextBlock>("AboutVersion"); AboutGrid = E<Grid>("AboutGrid"); JournalSubtitle = E<TextBlock>("JournalSubtitle");
-            TopProgress = E<ProgressBar>("TopProgress"); HeroProgress = E<ProgressBar>("HeroProgress");
-            BtnDisable = E<Button>("BtnDisable"); BtnEnable = E<Button>("BtnEnable"); BtnRefresh = E<Button>("BtnRefresh");
-            BtnApplySel = E<Button>("BtnApplySel"); BtnRestoreSel = E<Button>("BtnRestoreSel"); BtnMax = E<Button>("BtnMax");
-            PresetRecommended = E<RadioButton>("PresetRecommended"); PresetStrict = E<RadioButton>("PresetStrict");
+            Pages = new FrameworkElement[]
+            {
+                E<FrameworkElement>("PageDashboard"),
+                E<FrameworkElement>("PageModules"),
+                E<FrameworkElement>("PageJournal"),
+                E<FrameworkElement>("PageTools"),
+                E<FrameworkElement>("PageAbout")
+            };
+            Banners = E<StackPanel>("Banners");
+            ModuleSummary = E<StackPanel>("ModuleSummary");
+            ModuleCards = E<StackPanel>("ModuleCards");
+            ToolRows = E<StackPanel>("ToolRows");
+            SearchPanel = E<StackPanel>("SearchPanel");
+            HeroMeta = E<WrapPanel>("HeroMeta");
+            HeroHalo = E<Ellipse>("HeroHalo");
+            HeroRing = E<Ellipse>("HeroRing");
+            SideStatusDot = E<Ellipse>("SideStatusDot");
+            HeroIcon = E<TextBlock>("HeroIcon");
+            HeroTitle = E<TextBlock>("HeroTitle");
+            HeroText = E<TextBlock>("HeroText");
+            HeroBusy = E<Grid>("HeroBusy");
+            HeroBusyText = E<TextBlock>("HeroBusyText");
+            HeroBusyPct = E<TextBlock>("HeroBusyPct");
+            HeroSpinner = E<Grid>("HeroSpinner");
+            TitleSpinner = E<Grid>("TitleSpinner");
+            PresetHint = E<TextBlock>("PresetHint");
+            TitleText = E<TextBlock>("TitleText");
+            SideStatusText = E<TextBlock>("SideStatusText");
+            SideVersion = E<TextBlock>("SideVersion");
+            TileEdgeValue = E<TextBlock>("TileEdgeValue");
+            TileEdgeSub = E<TextBlock>("TileEdgeSub");
+            TileWvValue = E<TextBlock>("TileWvValue");
+            TileWvSub = E<TextBlock>("TileWvSub");
+            TileBrowserValue = E<TextBlock>("TileBrowserValue");
+            TileBrowserSub = E<TextBlock>("TileBrowserSub");
+            TileProcValue = E<TextBlock>("TileProcValue");
+            TileProcSub = E<TextBlock>("TileProcSub");
+            ToastIcon = E<TextBlock>("ToastIcon");
+            ToastText = E<TextBlock>("ToastText");
+            Toast = E<Border>("Toast");
+            AboutVersion = E<TextBlock>("AboutVersion");
+            AboutGrid = E<Grid>("AboutGrid");
+            JournalSubtitle = E<TextBlock>("JournalSubtitle");
+            TopProgress = E<ProgressBar>("TopProgress");
+            HeroProgress = E<ProgressBar>("HeroProgress");
+            BtnDisable = E<Button>("BtnDisable");
+            BtnEnable = E<Button>("BtnEnable");
+            BtnRefresh = E<Button>("BtnRefresh");
+            BtnApplySel = E<Button>("BtnApplySel");
+            BtnRestoreSel = E<Button>("BtnRestoreSel");
+            BtnMax = E<Button>("BtnMax");
+            PresetRecommended = E<RadioButton>("PresetRecommended");
+            PresetStrict = E<RadioButton>("PresetStrict");
             LogBox = E<RichTextBox>("LogBox");
-            OptRedirect = E<CheckBox>("OptRedirect"); OptRestorePoint = E<CheckBox>("OptRestorePoint");
+            OptRedirect = E<CheckBox>("OptRedirect");
+            OptRestorePoint = E<CheckBox>("OptRestorePoint");
             CliText = E<TextBox>("CliText");
-            SearchRadios["bing"] = E<RadioButton>("SeBing"); SearchRadios["google"] = E<RadioButton>("SeGoogle");
-            SearchRadios["duckduckgo"] = E<RadioButton>("SeDuck"); SearchRadios["qwant"] = E<RadioButton>("SeQwant");
-            SearchRadios["ecosia"] = E<RadioButton>("SeEcosia"); SearchRadios["brave"] = E<RadioButton>("SeBrave");
+            SearchRadios["bing"] = E<RadioButton>("SeBing");
+            SearchRadios["google"] = E<RadioButton>("SeGoogle");
+            SearchRadios["duckduckgo"] = E<RadioButton>("SeDuck");
+            SearchRadios["qwant"] = E<RadioButton>("SeQwant");
+            SearchRadios["ecosia"] = E<RadioButton>("SeEcosia");
+            SearchRadios["brave"] = E<RadioButton>("SeBrave");
 
             ActionButtons.AddRange(new[] { BtnDisable, BtnEnable, BtnApplySel, BtnRestoreSel });
 
@@ -111,10 +152,26 @@ namespace EdgeManager
             E<Button>("SelRecommended").Click += (s, e) => SelectModules(ModuleInfo.Recommendeds);
             E<Button>("SelAll").Click += (s, e) => SelectModules(ModuleInfo.Ids);
             E<Button>("SelNone").Click += (s, e) => SelectModules(new string[0]);
-            E<Button>("BtnLogCopy").Click += (s, e) => { try { Clipboard.SetText(LogText.ToString()); ShowToast("Success", "Journal copié dans le presse-papiers."); } catch { } };
+            E<Button>("BtnLogCopy").Click += (s, e) =>
+            {
+                try
+                {
+                    Clipboard.SetText(LogText.ToString());
+                    ShowToast("Success", "Journal copié dans le presse-papiers.");
+                }
+                catch { }
+            };
             E<Button>("BtnLogClear").Click += (s, e) => LogBox.Document.Blocks.Clear();
             E<Button>("BtnLogFolder").Click += (s, e) => OpenFolderOrToast(AppInfo.LogDir);
-            E<Button>("BtnCopyCli").Click += (s, e) => { try { Clipboard.SetText(CliText.Text); ShowToast("Success", "Commandes copiées."); } catch { } };
+            E<Button>("BtnCopyCli").Click += (s, e) =>
+            {
+                try
+                {
+                    Clipboard.SetText(CliText.Text);
+                    ShowToast("Success", "Commandes copiées.");
+                }
+                catch { }
+            };
             E<Hyperlink>("AboutLink").Click += (s, e) => Native.OpenUrl(AppInfo.Website);
 
             PresetRecommended.Checked += (s, e) => OnPresetChanged("Recommended");
@@ -145,7 +202,7 @@ namespace EdgeManager
             return o;
         }
 
-        // ═══════════════════════════ Fenêtre et navigation ═══════════════════════════
+        #region Fenêtre et navigation
 
         void WireChrome()
         {
@@ -223,7 +280,9 @@ namespace EdgeManager
             TopProgress.Value = percent;
         }
 
-        // ═══════════════════════════ Moteur ═══════════════════════════
+        #endregion
+
+        #region Moteur
 
         Task<EngineResult> RunEngineAsync(string action, Dictionary<string, object> parameters)
         {
@@ -267,7 +326,10 @@ namespace EdgeManager
 
         void ShowResultDialog(ActionResult result)
         {
-            var bullets = result.Lines.Select(l => (l.Status == "ERROR" ? "!" : "") + (string.IsNullOrEmpty(l.Title) ? l.Module : l.Title) + " : " + l.Message).ToList();
+            var bullets = result.Lines
+                .Select(l => (l.Status == "ERROR" ? "!" : "")
+                             + (string.IsNullOrEmpty(l.Title) ? l.Module : l.Title) + " : " + l.Message)
+                .ToList();
             bool partial = result.ExitCode == 2;
             int choice = Dialogs.Show(Window, partial ? DialogKind.Warning : DialogKind.Danger,
                 partial ? "Opération terminée avec des erreurs" : "L'opération a échoué",
@@ -305,7 +367,9 @@ namespace EdgeManager
             }
         }
 
-        // ═══════════════════════════ Actions ═══════════════════════════
+        #endregion
+
+        #region Actions
 
         async void DoDisable(string[] modules, bool fromDashboard)
         {
@@ -392,12 +456,20 @@ namespace EdgeManager
             if (Busy || !EnsureWritable()) return;
             if (!Dialogs.Confirm(Window, DialogKind.Danger, "Supprimer les données de navigation Edge ?",
                 "Cette opération est irréversible. Les éléments suivants de l'utilisateur " + Environment.UserName + " seront définitivement effacés :",
-                new List<string> { "Favoris et historique", "Mots de passe et données de formulaires enregistrés", "Extensions, cookies et cache", "!Edge sera fermé s'il est ouvert." },
+                new List<string>
+                {
+                    "Favoris et historique",
+                    "Mots de passe et données de formulaires enregistrés",
+                    "Extensions, cookies et cache",
+                    "!Edge sera fermé s'il est ouvert."
+                },
                 "Supprimer définitivement", true)) return;
             await RunAction("CleanUserData", new Dictionary<string, object>(), "Suppression des données Edge…", "Données de navigation Edge supprimées.");
         }
 
-        // ═══════════════════════════ Rendu ═══════════════════════════
+        #endregion
+
+        #region Rendu
 
         void Render()
         {
@@ -518,7 +590,13 @@ namespace EdgeManager
 
         void AddBanner(string tone, string glyph, string title, string text, string buttonText, Action action)
         {
-            var b = new Border { CornerRadius = new CornerRadius(10), Padding = new Thickness(16, 12, 12, 12), Margin = new Thickness(0, 0, 0, 12), BorderThickness = new Thickness(1) };
+            var b = new Border
+            {
+                CornerRadius = new CornerRadius(10),
+                Padding = new Thickness(16, 12, 12, 12),
+                Margin = new Thickness(0, 0, 0, 12),
+                BorderThickness = new Thickness(1)
+            };
             b.SetResourceReference(Border.BackgroundProperty, tone + "Soft");
             b.SetResourceReference(Border.BorderBrushProperty, tone + "Soft");
             var g = new Grid();
@@ -588,7 +666,13 @@ namespace EdgeManager
                 var tile = IconTile(info.Icon, 34, state.State);
                 var sp = new StackPanel { Margin = new Thickness(14, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center };
                 sp.Children.Add(new TextBlock { Text = info.Title, FontWeight = FontWeights.SemiBold, FontSize = 13.5 });
-                var d = new TextBlock { Text = state.Detail, FontSize = 12, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0, 2, 0, 0) };
+                var d = new TextBlock
+                {
+                    Text = state.Detail,
+                    FontSize = 12,
+                    TextTrimming = TextTrimming.CharacterEllipsis,
+                    Margin = new Thickness(0, 2, 0, 0)
+                };
                 d.SetResourceReference(TextBlock.ForegroundProperty, "TextDim");
                 sp.Children.Add(d);
                 var chip = Chip(state.State);
@@ -603,10 +687,23 @@ namespace EdgeManager
 
         static Border IconTile(string glyph, double size, string state)
         {
-            var b = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size * 0.28), VerticalAlignment = VerticalAlignment.Center };
+            var b = new Border
+            {
+                Width = size,
+                Height = size,
+                CornerRadius = new CornerRadius(size * 0.28),
+                VerticalAlignment = VerticalAlignment.Center
+            };
             string tone = state == "Applied" ? "Success" : state == "Partial" ? "Warning" : "Accent";
-            b.SetResourceReference(Border.BackgroundProperty, state == "Applied" ? "SuccessSoft" : state == "Partial" ? "WarningSoft" : "InfoSoft");
-            var t = new TextBlock { Text = glyph, FontSize = size * 0.46, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            b.SetResourceReference(Border.BackgroundProperty,
+                state == "Applied" ? "SuccessSoft" : state == "Partial" ? "WarningSoft" : "InfoSoft");
+            var t = new TextBlock
+            {
+                Text = glyph,
+                FontSize = size * 0.46,
+                HorizontalAlignment = HorizontalAlignment.Center,
+                VerticalAlignment = VerticalAlignment.Center
+            };
             t.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
             t.SetResourceReference(TextBlock.ForegroundProperty, tone);
             b.Child = t;
@@ -650,7 +747,12 @@ namespace EdgeManager
                 g.ColumnDefinitions.Add(new ColumnDefinition());
                 g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
 
-                var check = new CheckBox { VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 8, 18, 0), IsChecked = S.CustomModules.Contains(id) };
+                var check = new CheckBox
+                {
+                    VerticalAlignment = VerticalAlignment.Top,
+                    Margin = new Thickness(0, 8, 18, 0),
+                    IsChecked = S.CustomModules.Contains(id)
+                };
                 check.SetResourceReference(FrameworkElement.StyleProperty, "Check");
                 check.Checked += (s, e) => SaveSelection();
                 check.Unchecked += (s, e) => SaveSelection();
@@ -662,10 +764,22 @@ namespace EdgeManager
 
                 var sp = new StackPanel { Margin = new Thickness(16, 0, 16, 0) };
                 var head = new StackPanel { Orientation = Orientation.Horizontal };
-                head.Children.Add(new TextBlock { Text = info.Title, FontSize = 14.5, FontWeight = FontWeights.SemiBold, VerticalAlignment = VerticalAlignment.Center });
+                head.Children.Add(new TextBlock
+                {
+                    Text = info.Title,
+                    FontSize = 14.5,
+                    FontWeight = FontWeights.SemiBold,
+                    VerticalAlignment = VerticalAlignment.Center
+                });
                 if (info.Recommended)
                 {
-                    var tag = new Border { CornerRadius = new CornerRadius(5), Padding = new Thickness(7, 1, 7, 2), Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+                    var tag = new Border
+                    {
+                        CornerRadius = new CornerRadius(5),
+                        Padding = new Thickness(7, 1, 7, 2),
+                        Margin = new Thickness(10, 0, 0, 0),
+                        VerticalAlignment = VerticalAlignment.Center
+                    };
                     tag.SetResourceReference(Border.BackgroundProperty, "InfoSoft");
                     var tt = new TextBlock { Text = "Recommandé", FontSize = 10.5, FontWeight = FontWeights.SemiBold };
                     tt.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
@@ -673,11 +787,24 @@ namespace EdgeManager
                     head.Children.Add(tag);
                 }
                 sp.Children.Add(head);
-                var desc = new TextBlock { Text = info.Description, TextWrapping = TextWrapping.Wrap, FontSize = 12.5, LineHeight = 19, Margin = new Thickness(0, 5, 0, 0) };
+                var desc = new TextBlock
+                {
+                    Text = info.Description,
+                    TextWrapping = TextWrapping.Wrap,
+                    FontSize = 12.5,
+                    LineHeight = 19,
+                    Margin = new Thickness(0, 5, 0, 0)
+                };
                 desc.SetResourceReference(TextBlock.ForegroundProperty, "TextDim");
                 sp.Children.Add(desc);
                 var impact = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
-                var ii = new TextBlock { Text = info.Caution ? "\uE7BA" : "\uE946", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 1, 7, 0) };
+                var ii = new TextBlock
+                {
+                    Text = info.Caution ? "\uE7BA" : "\uE946",
+                    FontSize = 12,
+                    VerticalAlignment = VerticalAlignment.Center,
+                    Margin = new Thickness(0, 1, 7, 0)
+                };
                 ii.SetResourceReference(TextBlock.FontFamilyProperty, "IconFont");
                 ii.SetResourceReference(TextBlock.ForegroundProperty, info.Caution ? "Warning" : "Accent");
                 var it = new TextBlock { Text = info.Impact, FontSize = 12, TextWrapping = TextWrapping.Wrap };
@@ -687,9 +814,25 @@ namespace EdgeManager
                 sp.Children.Add(impact);
                 Grid.SetColumn(sp, 2);
 
-                var right = new StackPanel { VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Right, MinWidth = 130 };
-                var chipHost = new ContentControl { HorizontalAlignment = HorizontalAlignment.Right, Content = Chip("NotApplied") };
-                var detail = new TextBlock { FontSize = 11.5, TextAlignment = TextAlignment.Right, Margin = new Thickness(0, 8, 0, 0), TextWrapping = TextWrapping.Wrap, MaxWidth = 190 };
+                var right = new StackPanel
+                {
+                    VerticalAlignment = VerticalAlignment.Top,
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    MinWidth = 130
+                };
+                var chipHost = new ContentControl
+                {
+                    HorizontalAlignment = HorizontalAlignment.Right,
+                    Content = Chip("NotApplied")
+                };
+                var detail = new TextBlock
+                {
+                    FontSize = 11.5,
+                    TextAlignment = TextAlignment.Right,
+                    Margin = new Thickness(0, 8, 0, 0),
+                    TextWrapping = TextWrapping.Wrap,
+                    MaxWidth = 190
+                };
                 detail.SetResourceReference(TextBlock.ForegroundProperty, "TextFaint");
                 right.Children.Add(chipHost);
                 right.Children.Add(detail);
@@ -769,16 +912,30 @@ namespace EdgeManager
                 AboutGrid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
                 var k = new TextBlock { Text = rows[i][0], Margin = new Thickness(0, 7, 0, 7) };
                 k.SetResourceReference(TextBlock.ForegroundProperty, "TextDim");
-                var v = new TextBox { Text = rows[i][1], IsReadOnly = true, BorderThickness = new Thickness(0), Background = Brushes.Transparent, Margin = new Thickness(0, 7, 0, 7), TextWrapping = TextWrapping.Wrap, Padding = new Thickness(0) };
+                // Zone de texte en lecture seule plutôt qu'un TextBlock : la valeur peut être sélectionnée et copiée.
+                var v = new TextBox
+                {
+                    Text = rows[i][1],
+                    IsReadOnly = true,
+                    BorderThickness = new Thickness(0),
+                    Background = Brushes.Transparent,
+                    Margin = new Thickness(0, 7, 0, 7),
+                    TextWrapping = TextWrapping.Wrap,
+                    Padding = new Thickness(0)
+                };
                 v.SetResourceReference(Control.ForegroundProperty, "Text");
                 v.SetResourceReference(TextBoxBase.SelectionBrushProperty, "Accent");
-                Grid.SetRow(k, i); Grid.SetRow(v, i); Grid.SetColumn(v, 1);
+                Grid.SetRow(k, i);
+                Grid.SetRow(v, i);
+                Grid.SetColumn(v, 1);
                 AboutGrid.Children.Add(k);
                 AboutGrid.Children.Add(v);
             }
         }
 
-        // ═══════════════════════════ Outils et options ═══════════════════════════
+        #endregion
+
+        #region Outils et options
 
         void BuildToolRows()
         {
@@ -978,7 +1135,9 @@ namespace EdgeManager
             return sb.ToString();
         }
 
-        // ═══════════════════════════ Journal et notifications ═══════════════════════════
+        #endregion
+
+        #region Journal et notifications
 
         void InitLog()
         {
@@ -1041,5 +1200,7 @@ namespace EdgeManager
             ToastTimer.Stop();
             ToastTimer.Start();
         }
+
+        #endregion
     }
 }

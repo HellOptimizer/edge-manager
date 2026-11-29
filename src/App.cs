@@ -30,9 +30,14 @@ namespace EdgeManager
             get { return Assembly.GetExecutingAssembly().Location; }
         }
 
+        /// <summary>C:\ProgramData\EdgeManager : journaux et sauvegardes communs à tous les comptes du poste.</summary>
         public static string DataDir
         {
-            get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EdgeManager"); }
+            get
+            {
+                return Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "EdgeManager");
+            }
         }
 
         public static string LogDir { get { return Path.Combine(DataDir, "Logs"); } }
@@ -46,6 +51,7 @@ namespace EdgeManager
         {
             try
             {
+                // Windows nous lance à la place de msedge.exe (débogueur IFEO) : aucune interface principale.
                 if (args.Length > 0 && string.Equals(args[0], "--edge-redirect", StringComparison.OrdinalIgnoreCase))
                     return Redirector.Run(Environment.CommandLine);
                 if (Cli.IsCli(args))
@@ -176,6 +182,10 @@ namespace EdgeManager
             return Process.Start(psi);
         }
 
+        /// <summary>
+        /// Met un argument entre guillemets selon les règles de CommandLineToArgvW : les barres obliques
+        /// inverses ne sont doublées que lorsqu'elles précèdent un guillemet ou le guillemet fermant.
+        /// </summary>
         public static string Quote(string arg)
         {
             if (string.IsNullOrEmpty(arg)) return "\"\"";
@@ -184,10 +194,23 @@ namespace EdgeManager
             int backslashes = 0;
             foreach (char c in arg)
             {
-                if (c == '\\') { backslashes++; continue; }
-                if (c == '"') { sb.Append('\\', backslashes * 2 + 1); sb.Append('"'); backslashes = 0; continue; }
-                sb.Append('\\', backslashes); backslashes = 0; sb.Append(c);
+                if (c == '\\')
+                {
+                    backslashes++;
+                    continue;
+                }
+                if (c == '"')
+                {
+                    sb.Append('\\', backslashes * 2 + 1);
+                    sb.Append('"');
+                    backslashes = 0;
+                    continue;
+                }
+                sb.Append('\\', backslashes);
+                backslashes = 0;
+                sb.Append(c);
             }
+            // Les barres finales précèdent le guillemet fermant : on les double.
             sb.Append('\\', backslashes * 2);
             sb.Append('"');
             return sb.ToString();
@@ -309,27 +332,81 @@ namespace EdgeManager
     {
         public static bool IsDark { get; private set; }
 
+        // Les deux palettes ont les mêmes clés : ce sont les DynamicResource utilisées par les XAML.
+        // Les couleurs « Soft » sont translucides (#AARRGGBB) et servent de fond aux pastilles et bandeaux.
         static readonly Dictionary<string, string> Dark = new Dictionary<string, string>
         {
-            { "Bg", "#0F131A" }, { "Sidebar", "#0B0E14" }, { "Surface", "#151A23" }, { "Surface2", "#1C222D" },
-            { "Border", "#252C39" }, { "BorderStrong", "#343D4D" }, { "Text", "#E8EBF1" }, { "TextDim", "#9AA3B5" },
-            { "TextFaint", "#677287" }, { "Accent", "#4C8DFF" }, { "HoverOverlay", "#10FFFFFF" }, { "PressOverlay", "#1EFFFFFF" },
-            { "NavSelected", "#1A2433" }, { "SegmentSelected", "#2A3343" }, { "ToggleOff", "#232A36" }, { "ScrollThumb", "#3A4456" },
-            { "Success", "#34D399" }, { "SuccessSoft", "#1F34D399" }, { "Warning", "#FBBF24" }, { "WarningSoft", "#1FFBBF24" },
-            { "Danger", "#F87171" }, { "DangerSoft", "#1FF87171" }, { "DangerBorder", "#55F87171" }, { "Info", "#60A5FA" },
-            { "InfoSoft", "#1F60A5FA" }, { "Neutral", "#9AA3B5" }, { "NeutralSoft", "#189AA3B5" }, { "CodeBg", "#0C1016" },
+            // Fonds et surfaces
+            { "Bg", "#0F131A" },
+            { "Sidebar", "#0B0E14" },
+            { "Surface", "#151A23" },
+            { "Surface2", "#1C222D" },
+            { "Border", "#252C39" },
+            { "BorderStrong", "#343D4D" },
+            // Texte
+            { "Text", "#E8EBF1" },
+            { "TextDim", "#9AA3B5" },
+            { "TextFaint", "#677287" },
+            // Accent et états des contrôles
+            { "Accent", "#4C8DFF" },
+            { "HoverOverlay", "#10FFFFFF" },
+            { "PressOverlay", "#1EFFFFFF" },
+            { "NavSelected", "#1A2433" },
+            { "SegmentSelected", "#2A3343" },
+            { "ToggleOff", "#232A36" },
+            { "ScrollThumb", "#3A4456" },
+            // Couleurs d'état
+            { "Success", "#34D399" },
+            { "SuccessSoft", "#1F34D399" },
+            { "Warning", "#FBBF24" },
+            { "WarningSoft", "#1FFBBF24" },
+            { "Danger", "#F87171" },
+            { "DangerSoft", "#1FF87171" },
+            { "DangerBorder", "#55F87171" },
+            { "Info", "#60A5FA" },
+            { "InfoSoft", "#1F60A5FA" },
+            { "Neutral", "#9AA3B5" },
+            { "NeutralSoft", "#189AA3B5" },
+            // Journal et notification
+            { "CodeBg", "#0C1016" },
             { "ToastBg", "#222A37" }
         };
 
         static readonly Dictionary<string, string> Light = new Dictionary<string, string>
         {
-            { "Bg", "#F4F6FA" }, { "Sidebar", "#FFFFFF" }, { "Surface", "#FFFFFF" }, { "Surface2", "#F2F5F9" },
-            { "Border", "#E3E8EF" }, { "BorderStrong", "#CDD5E0" }, { "Text", "#111827" }, { "TextDim", "#596374" },
-            { "TextFaint", "#8B95A7" }, { "Accent", "#2563EB" }, { "HoverOverlay", "#0A000000" }, { "PressOverlay", "#14000000" },
-            { "NavSelected", "#EDF3FF" }, { "SegmentSelected", "#FFFFFF" }, { "ToggleOff", "#E6EAF0" }, { "ScrollThumb", "#C7CFDB" },
-            { "Success", "#059669" }, { "SuccessSoft", "#1A059669" }, { "Warning", "#B45309" }, { "WarningSoft", "#1AD97706" },
-            { "Danger", "#DC2626" }, { "DangerSoft", "#14DC2626" }, { "DangerBorder", "#40DC2626" }, { "Info", "#2563EB" },
-            { "InfoSoft", "#142563EB" }, { "Neutral", "#596374" }, { "NeutralSoft", "#12596374" }, { "CodeBg", "#F7F9FC" },
+            // Fonds et surfaces
+            { "Bg", "#F4F6FA" },
+            { "Sidebar", "#FFFFFF" },
+            { "Surface", "#FFFFFF" },
+            { "Surface2", "#F2F5F9" },
+            { "Border", "#E3E8EF" },
+            { "BorderStrong", "#CDD5E0" },
+            // Texte
+            { "Text", "#111827" },
+            { "TextDim", "#596374" },
+            { "TextFaint", "#8B95A7" },
+            // Accent et états des contrôles
+            { "Accent", "#2563EB" },
+            { "HoverOverlay", "#0A000000" },
+            { "PressOverlay", "#14000000" },
+            { "NavSelected", "#EDF3FF" },
+            { "SegmentSelected", "#FFFFFF" },
+            { "ToggleOff", "#E6EAF0" },
+            { "ScrollThumb", "#C7CFDB" },
+            // Couleurs d'état
+            { "Success", "#059669" },
+            { "SuccessSoft", "#1A059669" },
+            { "Warning", "#B45309" },
+            { "WarningSoft", "#1AD97706" },
+            { "Danger", "#DC2626" },
+            { "DangerSoft", "#14DC2626" },
+            { "DangerBorder", "#40DC2626" },
+            { "Info", "#2563EB" },
+            { "InfoSoft", "#142563EB" },
+            { "Neutral", "#596374" },
+            { "NeutralSoft", "#12596374" },
+            // Journal et notification
+            { "CodeBg", "#F7F9FC" },
             { "ToastBg", "#FFFFFF" }
         };
 
@@ -343,7 +420,8 @@ namespace EdgeManager
         {
             try
             {
-                using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
+                using (var k = Registry.CurrentUser.OpenSubKey(
+                    @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize"))
                     return k != null && Convert.ToInt32(k.GetValue("AppsUseLightTheme", 1)) != 0;
             }
             catch { return false; }
@@ -399,9 +477,13 @@ namespace EdgeManager
                 var hwnd = new WindowInteropHelper(w).Handle;
                 if (hwnd == IntPtr.Zero) return;
                 int on = dark ? 1 : 0;
-                DwmSetWindowAttribute(hwnd, 20, ref on, sizeof(int));      // DWMWA_USE_IMMERSIVE_DARK_MODE
+                // 20 = DWMWA_USE_IMMERSIVE_DARK_MODE : bordure et ombre de fenêtre accordées au thème.
+                DwmSetWindowAttribute(hwnd, 20, ref on, sizeof(int));
+                // 33 = DWMWA_WINDOW_CORNER_PREFERENCE, 2 = DWMWCP_ROUND : coins arrondis de Windows 11.
+                // Sur une version de Windows qui ne connaît pas ces attributs, l'appel échoue sans conséquence
+                // (code de retour volontairement ignoré).
                 int round = 2;
-                DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int));   // DWMWA_WINDOW_CORNER_PREFERENCE = ROUND
+                DwmSetWindowAttribute(hwnd, 33, ref round, sizeof(int));
             }
             catch { }
         }
@@ -414,6 +496,7 @@ namespace EdgeManager
                 foreach (var p in Process.GetProcessesByName(me.ProcessName))
                 {
                     if (p.Id == me.Id || p.MainWindowHandle == IntPtr.Zero) continue;
+                    // 9 = SW_RESTORE : rouvre la fenêtre si elle est réduite dans la barre des tâches.
                     if (IsIconic(p.MainWindowHandle)) ShowWindow(p.MainWindowHandle, 9);
                     SetForegroundWindow(p.MainWindowHandle);
                     break;
@@ -440,13 +523,17 @@ namespace EdgeManager
 
     public static class DefaultBrowser
     {
+        /// <summary>ProgId du navigateur qui reçoit les liens https, ou null s'il n'est pas défini.</summary>
         public static string ProgId()
         {
+            // Les versions récentes de Windows 11 écrivent le choix dans UserChoiceLatest ;
+            // UserChoice reste la clé de référence sur les versions précédentes.
             foreach (var sub in new[] { @"https\UserChoiceLatest\ProgId", @"https\UserChoice" })
             {
                 try
                 {
-                    using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\" + sub))
+                    using (var k = Registry.CurrentUser.OpenSubKey(
+                        @"Software\Microsoft\Windows\Shell\Associations\UrlAssociations\" + sub))
                     {
                         if (k == null) continue;
                         var v = k.GetValue("ProgId") as string;
@@ -461,8 +548,10 @@ namespace EdgeManager
         public static bool IsEdge()
         {
             var p = ProgId();
-            return p != null && (p.StartsWith("MSEdge", StringComparison.OrdinalIgnoreCase)
-                              || p.StartsWith("AppX90nv6nhay5n6a98fnetv7tpk64pp35es", StringComparison.OrdinalIgnoreCase));
+            // MSEdgeHTM, MSEdgeBHTML… (Edge Chromium, tous canaux) ou identifiant AppX de l'ancien Edge.
+            return p != null
+                && (p.StartsWith("MSEdge", StringComparison.OrdinalIgnoreCase)
+                    || p.StartsWith("AppX90nv6nhay5n6a98fnetv7tpk64pp35es", StringComparison.OrdinalIgnoreCase));
         }
     }
 }

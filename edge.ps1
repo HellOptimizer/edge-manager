@@ -173,9 +173,15 @@ $Script:EdgePolicies = [ordered]@{
     ShowMicrosoftRewards            = 0
 }
 
-$Script:EdgeServices    = @('edgeupdate', 'edgeupdatem', 'MicrosoftEdgeElevationService')
-$Script:ServiceDefaults = @{ edgeupdate = 'delayed-auto'; edgeupdatem = 'demand'; MicrosoftEdgeElevationService = 'demand' }
-$Script:TaskPatterns    = @('MicrosoftEdgeUpdate*', '*Edge*Update*')
+$Script:EdgeServices = @('edgeupdate', 'edgeupdatem', 'MicrosoftEdgeElevationService')
+
+# Démarrage Windows par défaut, utilisé quand aucune valeur d'origine n'a été mémorisée
+$Script:ServiceDefaults = @{
+    edgeupdate                    = 'delayed-auto'
+    edgeupdatem                   = 'demand'
+    MicrosoftEdgeElevationService = 'demand'
+}
+$Script:TaskPatterns = @('MicrosoftEdgeUpdate*', '*Edge*Update*')
 
 $Script:HostsDomains = @(
     'msedge.api.cdp.microsoft.com'
@@ -243,6 +249,7 @@ function Add-EMLogLine {
     param([string]$Line)
     $dir = Split-Path -Path $Script:LogFile -Parent
     if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir -Force) }
+    # Rotation simple : au-delà de 2 Mo, le journal précédent est conservé sous l'extension .old
     if ((Test-Path -LiteralPath $Script:LogFile) -and ((Get-Item -LiteralPath $Script:LogFile).Length -gt 2MB)) {
         Move-Item -LiteralPath $Script:LogFile -Destination ($Script:LogFile + '.old') -Force
     }
@@ -255,31 +262,49 @@ function Write-EMLog {
         [ValidateSet('INFO', 'OK', 'WARN', 'ERROR', 'STEP', 'DEBUG')][string]$Level = 'INFO'
     )
     $line = '{0} [{1,-5}] {2}' -f (Get-Date -Format 'yyyy-MM-dd HH:mm:ss'), $Level, $Message
+    # Un journal impossible à écrire ne doit jamais interrompre l'action en cours
     try { Add-EMLogLine $line } catch { }
 
     if ($Bridge) {
-        if ($Level -ne 'DEBUG') { try { $Bridge.Log($Level, $Message) } catch { } }
+        if ($Level -ne 'DEBUG') {
+            try { $Bridge.Log($Level, $Message) } catch { }
+        }
         return
     }
     if ($Silent -or $Json -or $Level -eq 'DEBUG') { return }
 
     switch ($Level) {
-        'STEP'  { Write-Host ''; Write-Host "  $Message" -ForegroundColor Cyan }
-        'OK'    { Write-Host '   [OK] ' -ForegroundColor Green -NoNewline; Write-Host $Message }
-        'WARN'  { Write-Host '   [!]  ' -ForegroundColor Yellow -NoNewline; Write-Host $Message -ForegroundColor Yellow }
-        'ERROR' { Write-Host '   [X]  ' -ForegroundColor Red -NoNewline; Write-Host $Message -ForegroundColor Red }
+        'STEP' {
+            Write-Host ''
+            Write-Host "  $Message" -ForegroundColor Cyan
+        }
+        'OK' {
+            Write-Host '   [OK] ' -ForegroundColor Green -NoNewline
+            Write-Host $Message
+        }
+        'WARN' {
+            Write-Host '   [!]  ' -ForegroundColor Yellow -NoNewline
+            Write-Host $Message -ForegroundColor Yellow
+        }
+        'ERROR' {
+            Write-Host '   [X]  ' -ForegroundColor Red -NoNewline
+            Write-Host $Message -ForegroundColor Red
+        }
         default { Write-Host "        $Message" -ForegroundColor Gray }
     }
 }
 
 function Set-EMProgress {
     param([int]$Percent, [string]$Text)
-    if ($Bridge) { try { $Bridge.Progress($Percent, $Text) } catch { } }
+    if ($Bridge) {
+        try { $Bridge.Progress($Percent, $Text) } catch { }
+    }
 }
 
 function Test-EMAdmin {
     $id = [Security.Principal.WindowsIdentity]::GetCurrent()
-    return (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+    return (New-Object Security.Principal.WindowsPrincipal($id)).IsInRole(
+        [Security.Principal.WindowsBuiltInRole]::Administrator)
 }
 
 function Assert-EMAdmin {
@@ -314,10 +339,20 @@ function Initialize-EMDataRoot {
         $children = @(Get-ChildItem -LiteralPath $Script:DataRoot -Recurse -Force -ErrorAction SilentlyContinue | Select-Object -First 200)
         $broken = $false
         foreach ($c in $children) {
-            try { if ((Get-Acl -LiteralPath $c.FullName).AreAccessRulesProtected) { $broken = $true; break } } catch { $broken = $true; break }
+            try {
+                if ((Get-Acl -LiteralPath $c.FullName).AreAccessRulesProtected) {
+                    $broken = $true
+                    break
+                }
+            } catch {
+                $broken = $true
+                break
+            }
         }
         if ($broken -or -not $acl.AreAccessRulesProtected) {
-            if ($children.Count -gt 0) { [void](Invoke-EMNative 'icacls.exe' @((Join-Path $Script:DataRoot '*'), '/reset', '/T', '/C', '/Q')) }
+            if ($children.Count -gt 0) {
+                [void](Invoke-EMNative 'icacls.exe' @((Join-Path $Script:DataRoot '*'), '/reset', '/T', '/C', '/Q'))
+            }
         }
     } catch {
         Write-EMLog "Sécurisation du dossier de données impossible : $($_.Exception.Message)" DEBUG
@@ -330,7 +365,11 @@ function Initialize-EMDataRoot {
 
 function Open-EMBaseKey {
     param([string]$Hive = 'HKLM')
-    $h = if ($Hive -eq 'HKCU') { [Microsoft.Win32.RegistryHive]::CurrentUser } else { [Microsoft.Win32.RegistryHive]::LocalMachine }
+    $h = if ($Hive -eq 'HKCU') {
+        [Microsoft.Win32.RegistryHive]::CurrentUser
+    } else {
+        [Microsoft.Win32.RegistryHive]::LocalMachine
+    }
     return [Microsoft.Win32.RegistryKey]::OpenBaseKey($h, [Microsoft.Win32.RegistryView]::Registry64)
 }
 
@@ -339,11 +378,16 @@ function Test-EMRegKey {
     $base = Open-EMBaseKey $Hive
     try {
         $k = $base.OpenSubKey($Key, $false)
-        if ($k) { $k.Close(); return $true }
+        if ($k) {
+            $k.Close()
+            return $true
+        }
         return $false
     } catch [System.Security.SecurityException] {
         return $true   # la clé existe mais n'est pas lisible
-    } finally { $base.Close() }
+    } finally {
+        $base.Close()
+    }
 }
 
 function Get-EMRegValue {
@@ -352,11 +396,16 @@ function Get-EMRegValue {
     try {
         $k = $base.OpenSubKey($Key, $false)
         if (-not $k) { return $null }
-        try { return $k.GetValue($Name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames) }
-        finally { $k.Close() }
+        try {
+            return $k.GetValue($Name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames)
+        } finally {
+            $k.Close()
+        }
     } catch {
         return $null
-    } finally { $base.Close() }
+    } finally {
+        $base.Close()
+    }
 }
 
 function Get-EMRegKeyInfo {
@@ -367,10 +416,14 @@ function Get-EMRegKeyInfo {
         if (-not $k) { return $null }
         try {
             return [pscustomobject]@{ ValueNames = @($k.GetValueNames()); SubKeyNames = @($k.GetSubKeyNames()) }
-        } finally { $k.Close() }
+        } finally {
+            $k.Close()
+        }
     } catch {
         return $null
-    } finally { $base.Close() }
+    } finally {
+        $base.Close()
+    }
 }
 
 function Remove-EMRegValue {
@@ -383,8 +436,12 @@ function Remove-EMRegValue {
             if (@($k.GetValueNames()) -notcontains $Name) { return $false }
             $k.DeleteValue($Name, $false)
             return $true
-        } finally { $k.Close() }
-    } finally { $base.Close() }
+        } finally {
+            $k.Close()
+        }
+    } finally {
+        $base.Close()
+    }
 }
 
 function Remove-EMKeyIfEmpty {
@@ -395,11 +452,16 @@ function Remove-EMKeyIfEmpty {
         if (-not $k) { return $false }
         $empty = ($k.ValueCount -eq 0 -and $k.SubKeyCount -eq 0)
         $k.Close()
-        if ($empty) { $base.DeleteSubKey($Key, $false); return $true }
+        if ($empty) {
+            $base.DeleteSubKey($Key, $false)
+            return $true
+        }
         return $false
     } catch {
         return $false
-    } finally { $base.Close() }
+    } finally {
+        $base.Close()
+    }
 }
 
 function ConvertTo-EMData {
@@ -413,6 +475,7 @@ function ConvertTo-EMData {
 
 function ConvertFrom-EMData {
     param([string]$Kind, [string]$Data)
+    # La virgule unaire renvoie les tableaux tels quels : sans elle, PowerShell les déroulerait
     switch ($Kind) {
         'DWord'       { return [int]$Data }
         'QWord'       { return [long]$Data }
@@ -430,6 +493,7 @@ function Find-EMRegEntry {
     return $null
 }
 
+# Mémorise les sous-clés qui n'existent pas encore, pour pouvoir les supprimer à la restauration
 function Register-EMCreatedKeys {
     param([string]$Module, [string]$Hive, [string]$Key)
     $parts = $Key -split '\\'
@@ -439,7 +503,12 @@ function Register-EMCreatedKeys {
         for ($j = $i; $j -le $parts.Count; $j++) {
             $path = ($parts[0..($j - 1)]) -join '\'
             $known = $false
-            foreach ($c in $Script:State.CreatedKeys) { if ($c.Hive -eq $Hive -and $c.Key -eq $path) { $known = $true; break } }
+            foreach ($c in $Script:State.CreatedKeys) {
+                if ($c.Hive -eq $Hive -and $c.Key -eq $path) {
+                    $known = $true
+                    break
+                }
+            }
             if (-not $known) { [void]$Script:State.CreatedKeys.Add(@{ Module = $Module; Hive = $Hive; Key = $path }) }
         }
         break
@@ -460,17 +529,30 @@ function Set-EMTrackedValue {
         try {
             if (-not (Find-EMRegEntry -Hive $Hive -Key $Key -Name $Name)) {
                 $exists = @($k.GetValueNames()) -contains $Name
-                $entry = @{ Module = $Module; Hive = $Hive; Key = $Key; Name = $Name; Existed = $exists; Kind = ''; Data = '' }
+                $entry = @{
+                    Module  = $Module
+                    Hive    = $Hive
+                    Key     = $Key
+                    Name    = $Name
+                    Existed = $exists
+                    Kind    = ''
+                    Data    = ''
+                }
                 if ($exists) {
                     $kindNow = $k.GetValueKind($Name)
                     $entry.Kind = [string]$kindNow
-                    $entry.Data = ConvertTo-EMData $kindNow ($k.GetValue($Name, $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames))
+                    $entry.Data = ConvertTo-EMData $kindNow ($k.GetValue($Name, $null,
+                            [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames))
                 }
                 [void]$Script:State.Registry.Add($entry)
             }
             $k.SetValue($Name, $Value, [Microsoft.Win32.RegistryValueKind]$Kind)
-        } finally { $k.Close() }
-    } finally { $base.Close() }
+        } finally {
+            $k.Close()
+        }
+    } finally {
+        $base.Close()
+    }
 }
 
 function Test-EMAllowedKey {
@@ -499,14 +581,19 @@ function Restore-EMRegistry {
             if ($k) {
                 try {
                     if ($e.Existed) {
-                        $k.SetValue($e.Name, (ConvertFrom-EMData $e.Kind $e.Data), [Microsoft.Win32.RegistryValueKind]$e.Kind)
+                        $k.SetValue($e.Name, (ConvertFrom-EMData $e.Kind $e.Data),
+                            [Microsoft.Win32.RegistryValueKind]$e.Kind)
                     } else {
                         $k.DeleteValue($e.Name, $false)
                     }
                     $count++
-                } finally { $k.Close() }
+                } finally {
+                    $k.Close()
+                }
             }
-        } finally { $base.Close() }
+        } finally {
+            $base.Close()
+        }
         $Script:State.Registry.Remove($e)
     }
     $keys = @($Script:State.CreatedKeys | Where-Object { $ForModules -contains $_.Module } |
@@ -540,21 +627,51 @@ function Read-EMState {
     $s = New-EMState
     $raw = Get-EMRegValue -Hive $Script:MarkerHive -Key $Script:MarkerKey -Name 'State'
     if (-not $raw) { return $s }
-    try { $o = ConvertFrom-Json -InputObject ([string]$raw) }
-    catch { Write-EMLog "État enregistré illisible : il est ignoré." WARN; return $s }
+    try {
+        $o = ConvertFrom-Json -InputObject ([string]$raw)
+    } catch {
+        Write-EMLog "État enregistré illisible : il est ignoré." WARN
+        return $s
+    }
 
-    foreach ($m in @($o.Modules)) { if ($m -and $Script:AllModules -contains [string]$m) { [void]$s.Modules.Add([string]$m) } }
+    # Chaque champ relu est retypé et les modules inconnus sont écartés : l'état ne doit pas être pris tel quel
+    foreach ($m in @($o.Modules)) {
+        if ($m -and $Script:AllModules -contains [string]$m) { [void]$s.Modules.Add([string]$m) }
+    }
     foreach ($e in @($o.Registry)) {
         if ($e) {
-            [void]$s.Registry.Add(@{ Module = [string]$e.Module; Hive = [string]$e.Hive; Key = [string]$e.Key; Name = [string]$e.Name
-                                     Existed = [bool]$e.Existed; Kind = [string]$e.Kind; Data = [string]$e.Data })
+            [void]$s.Registry.Add(@{
+                Module  = [string]$e.Module
+                Hive    = [string]$e.Hive
+                Key     = [string]$e.Key
+                Name    = [string]$e.Name
+                Existed = [bool]$e.Existed
+                Kind    = [string]$e.Kind
+                Data    = [string]$e.Data
+            })
         }
     }
-    foreach ($e in @($o.CreatedKeys)) { if ($e) { [void]$s.CreatedKeys.Add(@{ Module = [string]$e.Module; Hive = [string]$e.Hive; Key = [string]$e.Key }) } }
-    foreach ($e in @($o.Services))    { if ($e) { [void]$s.Services.Add(@{ Name = [string]$e.Name; StartMode = [string]$e.StartMode; Delayed = $(if ($null -eq $e.Delayed) { $null } else { [string]$e.Delayed }) }) } }
-    foreach ($e in @($o.Tasks))       { if ($e) { [void]$s.Tasks.Add(@{ Path = [string]$e.Path; Enabled = [bool]$e.Enabled }) } }
-    foreach ($e in @($o.Shortcuts))   { if ($e) { [void]$s.Shortcuts.Add(@{ Original = [string]$e.Original; Backup = [string]$e.Backup }) } }
-    if ($o.Hosts)      { $s.Hosts = @{ Applied = [bool]$o.Hosts.Applied; Backup = [string]$o.Hosts.Backup } }
+    foreach ($e in @($o.CreatedKeys)) {
+        if ($e) {
+            [void]$s.CreatedKeys.Add(@{ Module = [string]$e.Module; Hive = [string]$e.Hive; Key = [string]$e.Key })
+        }
+    }
+    foreach ($e in @($o.Services)) {
+        if ($e) {
+            [void]$s.Services.Add(@{
+                Name      = [string]$e.Name
+                StartMode = [string]$e.StartMode
+                Delayed   = $(if ($null -eq $e.Delayed) { $null } else { [string]$e.Delayed })
+            })
+        }
+    }
+    foreach ($e in @($o.Tasks)) {
+        if ($e) { [void]$s.Tasks.Add(@{ Path = [string]$e.Path; Enabled = [bool]$e.Enabled }) }
+    }
+    foreach ($e in @($o.Shortcuts)) {
+        if ($e) { [void]$s.Shortcuts.Add(@{ Original = [string]$e.Original; Backup = [string]$e.Backup }) }
+    }
+    if ($o.Hosts) { $s.Hosts = @{ Applied = [bool]$o.Hosts.Applied; Backup = [string]$o.Hosts.Backup } }
     if ($o.Redirector) { $s.Redirector = @{ Path = [string]$o.Redirector.Path } }
     return $s
 }
@@ -564,8 +681,14 @@ function Set-EMMarkerValue {
     $base = Open-EMBaseKey $Script:MarkerHive
     try {
         $k = $base.CreateSubKey($Script:MarkerKey)
-        try { $k.SetValue($Name, $Value, [Microsoft.Win32.RegistryValueKind]$Kind) } finally { $k.Close() }
-    } finally { $base.Close() }
+        try {
+            $k.SetValue($Name, $Value, [Microsoft.Win32.RegistryValueKind]$Kind)
+        } finally {
+            $k.Close()
+        }
+    } finally {
+        $base.Close()
+    }
 }
 
 function Save-EMState {
@@ -575,7 +698,11 @@ function Save-EMState {
 
 function Remove-EMMarker {
     $base = Open-EMBaseKey $Script:MarkerHive
-    try { $base.DeleteSubKeyTree($Script:MarkerKey, $false) } finally { $base.Close() }
+    try {
+        $base.DeleteSubKeyTree($Script:MarkerKey, $false)
+    } finally {
+        $base.Close()
+    }
 }
 
 # ═══════════════════════════════════════════════════════════════════════════
@@ -596,6 +723,7 @@ function Get-EMEdgeInstall {
     )
     $found = @()
     foreach ($c in $candidates) {
+        # Variable d'environnement absente : le chemin commence alors par « \ » et il est ignoré
         if ($c[1] -and -not $c[1].StartsWith('\') -and (Test-Path -LiteralPath $c[1])) {
             $version = ''
             try { $version = (Get-Item -LiteralPath $c[1]).VersionInfo.ProductVersion } catch { }
@@ -623,12 +751,18 @@ function Get-EMDefaultBrowser {
     $progId = ''
     foreach ($sub in @('UserChoiceLatest\ProgId', 'UserChoice')) {
         $v = Get-EMRegValue -Hive 'HKCU' -Key "Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\$sub" -Name 'ProgId'
-        if ($v) { $progId = [string]$v; break }
+        if ($v) {
+            $progId = [string]$v
+            break
+        }
     }
     $name = ''
     if ($progId) {
         foreach ($prefix in $Script:BrowserNames.Keys) {
-            if ($progId.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) { $name = $Script:BrowserNames[$prefix]; break }
+            if ($progId.StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+                $name = $Script:BrowserNames[$prefix]
+                break
+            }
         }
         if (-not $name) {
             $app = Get-EMRegValue -Hive 'HKCU' -Key "Software\Classes\$progId\Application" -Name 'ApplicationName'
@@ -647,7 +781,9 @@ function Get-EMEdgeProcesses {
 function Stop-EMEdgeProcesses {
     $procs = Get-EMEdgeProcesses
     if ($procs.Count -eq 0) { return 0 }
-    foreach ($p in $procs) { try { $p.Kill() } catch { } }
+    foreach ($p in $procs) {
+        try { $p.Kill() } catch { }
+    }
     $deadline = (Get-Date).AddSeconds(8)
     while ((Get-EMEdgeProcesses).Count -gt 0 -and (Get-Date) -lt $deadline) { Start-Sleep -Milliseconds 250 }
     return $procs.Count
@@ -736,17 +872,24 @@ function Install-EMRedirector {
     if (-not (Test-Path -LiteralPath $Source)) { throw "Fichier introuvable : $Source" }
     $source = (Resolve-Path -LiteralPath $Source).ProviderPath
     $dest = Join-Path $Script:RedirectorDir 'EdgeManager.exe'
-    if (-not (Test-Path -LiteralPath $Script:RedirectorDir)) { [void](New-Item -ItemType Directory -Path $Script:RedirectorDir -Force) }
+    if (-not (Test-Path -LiteralPath $Script:RedirectorDir)) {
+        [void](New-Item -ItemType Directory -Path $Script:RedirectorDir -Force)
+    }
     if ($source -ne $dest) {
         $same = $false
         if (Test-Path -LiteralPath $dest) {
-            $same = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash -eq (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
+            $same = (Get-FileHash -LiteralPath $dest -Algorithm SHA256).Hash -eq
+                (Get-FileHash -LiteralPath $source -Algorithm SHA256).Hash
         }
         if (-not $same) {
-            try { Copy-Item -LiteralPath $source -Destination $dest -Force }
-            catch {
-                if (Test-Path -LiteralPath $dest) { Write-EMLog "Redirecteur en cours d'utilisation : la version installée est conservée." WARN }
-                else { throw }
+            try {
+                Copy-Item -LiteralPath $source -Destination $dest -Force
+            } catch {
+                if (Test-Path -LiteralPath $dest) {
+                    Write-EMLog "Redirecteur en cours d'utilisation : la version installée est conservée." WARN
+                } else {
+                    throw
+                }
             }
         }
     }
@@ -758,8 +901,12 @@ function Install-EMRedirector {
 function Uninstall-EMRedirector {
     $exe = Join-Path $Script:RedirectorDir 'EdgeManager.exe'
     if (Test-Path -LiteralPath $exe) {
-        try { Remove-Item -LiteralPath $exe -Force }
-        catch { Write-EMLog "Le redirecteur est en cours d'utilisation et n'a pas pu être supprimé : $exe" WARN; return }
+        try {
+            Remove-Item -LiteralPath $exe -Force
+        } catch {
+            Write-EMLog "Le redirecteur est en cours d'utilisation et n'a pas pu être supprimé : $exe" WARN
+            return
+        }
     }
     if ((Test-Path -LiteralPath $Script:RedirectorDir) -and -not (Get-ChildItem -LiteralPath $Script:RedirectorDir -Force)) {
         Remove-Item -LiteralPath $Script:RedirectorDir -Force
@@ -785,13 +932,17 @@ function Invoke-EMApplyBlock {
         if (-not (Test-Path -LiteralPath $blocker)) { throw "Composant Windows introuvable : $blocker" }
         $debugger = "`"$blocker`""
         $mode = 'blocage silencieux'
-        if ($Script:State.Redirector) { Uninstall-EMRedirector; $Script:State.Redirector = $null }
+        if ($Script:State.Redirector) {
+            Uninstall-EMRedirector
+            $Script:State.Redirector = $null
+        }
     }
 
     foreach ($key in Get-EMIfeoKeys) {
         $current = Get-EMRegValue -Key $key -Name 'Debugger'
         $kind = Get-EMDebuggerKind $current
-        if ($kind -in @('Silent', 'Redirect', 'LegacyV2') -and -not (Find-EMRegEntry -Hive 'HKLM' -Key $key -Name 'Debugger')) {
+        if ($kind -in @('Silent', 'Redirect', 'LegacyV2') -and
+            -not (Find-EMRegEntry -Hive 'HKLM' -Key $key -Name 'Debugger')) {
             # Résidu d'une exécution précédente sans état mémorisé : on ne le considère pas comme valeur d'origine
             [void](Remove-EMRegValue -Key $key -Name 'Debugger')
         } elseif ($kind -eq 'Foreign' -and -not (Find-EMRegEntry -Hive 'HKLM' -Key $key -Name 'Debugger')) {
@@ -856,9 +1007,13 @@ function Test-EMShortcutEntry {
     if (-not $Entry.Original -or -not $Entry.Backup) { return $false }
     if (-not $Entry.Original.EndsWith('.lnk', [StringComparison]::OrdinalIgnoreCase)) { return $false }
     if (-not $Entry.Backup.StartsWith($Script:BackupRoot + '\', [StringComparison]::OrdinalIgnoreCase)) { return $false }
+    # Seuls les dossiers de raccourcis connus sont acceptés : l'état relu du registre pourrait avoir été altéré
     $parent = Split-Path -Path $Entry.Original -Parent
-    foreach ($d in @((Join-Path $env:PUBLIC 'Desktop'), (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'),
-                     [Environment]::GetFolderPath('Desktop'), (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'))) {
+    foreach ($d in @(
+            (Join-Path $env:PUBLIC 'Desktop'),
+            (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'),
+            [Environment]::GetFolderPath('Desktop'),
+            (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'))) {
         if ($d -and $parent -eq $d) { return $true }
     }
     return $false
@@ -869,7 +1024,9 @@ function Invoke-EMApplyShortcuts {
     if (-not (Test-Path -LiteralPath $dir)) { [void](New-Item -ItemType Directory -Path $dir -Force) }
     $moved = 0
     foreach ($path in @(Get-EMEdgeShortcuts)) {
-        $dest = Join-Path $dir ('{0}_{1}' -f ([guid]::NewGuid().ToString('N').Substring(0, 8)), (Split-Path -Path $path -Leaf))
+        # Préfixe aléatoire : deux raccourcis de même nom (Bureau public et personnel) ne s'écrasent pas
+        $dest = Join-Path $dir ('{0}_{1}' -f ([guid]::NewGuid().ToString('N').Substring(0, 8)),
+            (Split-Path -Path $path -Leaf))
         Move-Item -LiteralPath $path -Destination $dest -Force
         [void]$Script:State.Shortcuts.Add(@{ Original = $path; Backup = $dest })
         $moved++
@@ -910,7 +1067,12 @@ function Get-EMEdgeTasks {
             $folder = $queue.Dequeue()
             try {
                 foreach ($t in $folder.GetTasks(1)) {
-                    foreach ($p in $Script:TaskPatterns) { if ($t.Name -like $p) { $result += $t; break } }
+                    foreach ($p in $Script:TaskPatterns) {
+                        if ($t.Name -like $p) {
+                            $result += $t
+                            break
+                        }
+                    }
                 }
             } catch { }
             try {
@@ -931,9 +1093,17 @@ function Invoke-EMApplyTasks {
     $n = 0
     foreach ($t in $tasks) {
         $known = $false
-        foreach ($e in $Script:State.Tasks) { if ($e.Path -eq $t.Path) { $known = $true; break } }
+        foreach ($e in $Script:State.Tasks) {
+            if ($e.Path -eq $t.Path) {
+                $known = $true
+                break
+            }
+        }
         if (-not $known) { [void]$Script:State.Tasks.Add(@{ Path = $t.Path; Enabled = [bool]$t.Enabled }) }
-        if ($t.Enabled) { $t.Enabled = $false; $n++ }
+        if ($t.Enabled) {
+            $t.Enabled = $false
+            $n++
+        }
     }
     return "$n tâche(s) désactivée(s) sur $($tasks.Count)"
 }
@@ -944,9 +1114,18 @@ function Invoke-EMUndoTasks {
     $n = 0
     foreach ($t in @(Get-EMEdgeTasks)) {
         $want = $null
-        foreach ($e in $entries) { if ($e.Path -eq $t.Path) { $want = [bool]$e.Enabled; break } }
+        foreach ($e in $entries) {
+            if ($e.Path -eq $t.Path) {
+                $want = [bool]$e.Enabled
+                break
+            }
+        }
+        # Restauration de secours (aucun état mémorisé) : les tâches sont simplement réactivées
         if ($null -eq $want -and $Fallback -and $entries.Count -eq 0) { $want = $true }
-        if ($null -ne $want -and [bool]$t.Enabled -ne $want) { $t.Enabled = $want; $n++ }
+        if ($null -ne $want -and [bool]$t.Enabled -ne $want) {
+            $t.Enabled = $want
+            $n++
+        }
     }
     $Script:State.Tasks.Clear()
     return "$n tâche(s) rétablie(s)"
@@ -974,7 +1153,9 @@ function Get-EMServiceStartMode {
 
 function Set-EMServiceStartMode {
     param([string]$Name, [string]$Mode)
-    if ($Mode -notin @('auto', 'delayed-auto', 'demand', 'disabled')) { throw "Mode de démarrage non pris en charge : $Mode" }
+    if ($Mode -notin @('auto', 'delayed-auto', 'demand', 'disabled')) {
+        throw "Mode de démarrage non pris en charge : $Mode"
+    }
     $r = Invoke-EMNative 'sc.exe' @('config', $Name, 'start=', $Mode)
     if ($r.ExitCode -eq 0) { return }
     # Repli : écriture directe de la configuration (services dont le gestionnaire refuse la modification)
@@ -985,12 +1166,19 @@ function Set-EMServiceStartMode {
         if (-not $k) { throw "sc.exe config $Name a échoué ($($r.ExitCode)) : $($r.Output)" }
         try {
             $k.SetValue('Start', $start, [Microsoft.Win32.RegistryValueKind]::DWord)
-            if ($Mode -eq 'delayed-auto') { $k.SetValue('DelayedAutostart', 1, [Microsoft.Win32.RegistryValueKind]::DWord) }
-            elseif ($Mode -eq 'auto') { $k.SetValue('DelayedAutostart', 0, [Microsoft.Win32.RegistryValueKind]::DWord) }
-        } finally { $k.Close() }
+            if ($Mode -eq 'delayed-auto') {
+                $k.SetValue('DelayedAutostart', 1, [Microsoft.Win32.RegistryValueKind]::DWord)
+            } elseif ($Mode -eq 'auto') {
+                $k.SetValue('DelayedAutostart', 0, [Microsoft.Win32.RegistryValueKind]::DWord)
+            }
+        } finally {
+            $k.Close()
+        }
     } catch {
         throw "Impossible de modifier le démarrage du service $Name : $($r.Output) / $($_.Exception.Message)"
-    } finally { $base.Close() }
+    } finally {
+        $base.Close()
+    }
 }
 
 function Restore-EMServiceDelayed {
@@ -1006,8 +1194,16 @@ function Restore-EMServiceDelayed {
         $base = Open-EMBaseKey 'HKLM'
         try {
             $k = $base.OpenSubKey($key, $true)
-            if ($k) { try { $k.SetValue('DelayedAutostart', [int]$Raw, [Microsoft.Win32.RegistryValueKind]::DWord) } finally { $k.Close() } }
-        } finally { $base.Close() }
+            if ($k) {
+                try {
+                    $k.SetValue('DelayedAutostart', [int]$Raw, [Microsoft.Win32.RegistryValueKind]::DWord)
+                } finally {
+                    $k.Close()
+                }
+            }
+        } finally {
+            $base.Close()
+        }
     } catch {
         Write-EMLog "Service $Name : indicateur de démarrage différé non rétabli ($($_.Exception.Message))" DEBUG
     }
@@ -1021,18 +1217,34 @@ function Invoke-EMApplyServices {
         if ($null -eq $mode) { continue }
         $found++
         $known = $false
-        foreach ($e in $Script:State.Services) { if ($e.Name -eq $name) { $known = $true; break } }
+        foreach ($e in $Script:State.Services) {
+            if ($e.Name -eq $name) {
+                $known = $true
+                break
+            }
+        }
         if (-not $known) {
             # La valeur brute DelayedAutostart est mémorisée : sc.exe la remet à zéro à chaque changement
             $delayed = Get-EMRegValue -Key "SYSTEM\CurrentControlSet\Services\$name" -Name 'DelayedAutostart'
-            [void]$Script:State.Services.Add(@{ Name = $name; StartMode = $mode; Delayed = $(if ($null -eq $delayed) { '' } else { [string][int]$delayed }) })
+            [void]$Script:State.Services.Add(@{
+                Name      = $name
+                StartMode = $mode
+                Delayed   = $(if ($null -eq $delayed) { '' } else { [string][int]$delayed })
+            })
         }
         $svc = Get-Service -Name $name -ErrorAction SilentlyContinue
         if ($svc -and $svc.Status -ne 'Stopped') {
-            try { $svc.Stop(); $svc.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(15)) }
-            catch { Write-EMLog "Arrêt du service $name : $($_.Exception.Message)" WARN }
+            try {
+                $svc.Stop()
+                $svc.WaitForStatus('Stopped', [TimeSpan]::FromSeconds(15))
+            } catch {
+                Write-EMLog "Arrêt du service $name : $($_.Exception.Message)" WARN
+            }
         }
-        if ($mode -ne 'disabled') { Set-EMServiceStartMode $name 'disabled'; $n++ }
+        if ($mode -ne 'disabled') {
+            Set-EMServiceStartMode $name 'disabled'
+            $n++
+        }
     }
     if ($found -eq 0) { return 'Aucun service Edge présent' }
     return "$n service(s) désactivé(s) sur $found"
@@ -1046,7 +1258,13 @@ function Invoke-EMUndoServices {
         if ($null -eq $current) { continue }
         $want = $null
         $entry = $null
-        foreach ($e in $Script:State.Services) { if ($e.Name -eq $name) { $want = $e.StartMode; $entry = $e; break } }
+        foreach ($e in $Script:State.Services) {
+            if ($e.Name -eq $name) {
+                $want = $e.StartMode
+                $entry = $e
+                break
+            }
+        }
         if (-not $want -and $Fallback -and $current -eq 'disabled') { $want = $Script:ServiceDefaults[$name] }
         if ($want -and $want -ne $current -and $want -in @('auto', 'delayed-auto', 'demand', 'disabled')) {
             Set-EMServiceStartMode $name $want
@@ -1075,8 +1293,11 @@ function Test-EMHostsBlock {
     param([string[]]$Lines, [switch]$V2)
     foreach ($l in $Lines) {
         $t = $l.Trim()
-        if ($V2) { if ($t -eq $Script:HostsV2Begin) { return $true } }
-        elseif ($t -like '# >>> EdgeManager BEGIN*') { return $true }
+        if ($V2) {
+            if ($t -eq $Script:HostsV2Begin) { return $true }
+        } elseif ($t -like '# >>> EdgeManager BEGIN*') {
+            return $true
+        }
     }
     return $false
 }
@@ -1094,8 +1315,14 @@ function Remove-EMHostsBlock {
         $isV2End   = ($t -eq $Script:HostsV2End)
         $isV3Begin = ($t -like '# >>> EdgeManager BEGIN*')
         $isV3End   = ($t -like '# <<< EdgeManager END*')
-        if ($isV2Begin -or (-not $V2Only -and $isV3Begin)) { $inBlock = $true; continue }
-        if ($isV2End -or (-not $V2Only -and $isV3End)) { $inBlock = $false; continue }
+        if ($isV2Begin -or (-not $V2Only -and $isV3Begin)) {
+            $inBlock = $true
+            continue
+        }
+        if ($isV2End -or (-not $V2Only -and $isV3End)) {
+            $inBlock = $false
+            continue
+        }
         if ($inBlock -and $t -match '^(0\.0\.0\.0|127\.0\.0\.1)\s+(\S+)' -and $known -contains $Matches[2]) { continue }
         $out.Add($l)
     }
@@ -1111,8 +1338,14 @@ function Write-EMHosts {
     if ($readOnly) { $item.IsReadOnly = $false }
     try {
         for ($i = 1; $i -le 5; $i++) {
-            try { [IO.File]::WriteAllText($Script:HostsFile, $text, $Encoding); break }
-            catch [System.IO.IOException] { if ($i -eq 5) { throw }; Start-Sleep -Milliseconds 300 }
+            # Le fichier peut être verrouillé un court instant (antivirus, client DNS) : jusqu'à 5 tentatives
+            try {
+                [IO.File]::WriteAllText($Script:HostsFile, $text, $Encoding)
+                break
+            } catch [System.IO.IOException] {
+                if ($i -eq 5) { throw }
+                Start-Sleep -Milliseconds 300
+            }
         }
     } finally {
         if ($readOnly) { (Get-Item -LiteralPath $Script:HostsFile -Force).IsReadOnly = $true }
@@ -1145,20 +1378,26 @@ function Invoke-EMUndoHosts {
         $clean = Remove-EMHostsBlock -Lines $h.Lines
         $backup = if ($Script:State.Hosts) { $Script:State.Hosts.Backup } else { '' }
         $exact = $false
-        if ($backup -and $backup.StartsWith($Script:BackupRoot + '\', [StringComparison]::OrdinalIgnoreCase) -and (Test-Path -LiteralPath $backup)) {
+        if ($backup -and $backup.StartsWith($Script:BackupRoot + '\', [StringComparison]::OrdinalIgnoreCase) -and
+            (Test-Path -LiteralPath $backup)) {
             # Si le fichier n'a pas été modifié par ailleurs, on remet la copie d'origine à l'octet près
             $saved = $Script:HostsFile
             try {
                 $Script:HostsFile = $backup
                 $b = Read-EMHosts
-            } finally { $Script:HostsFile = $saved }
+            } finally {
+                $Script:HostsFile = $saved
+            }
             if (-not (Test-EMHostsBlock -Lines $b.Lines) -and -not (Test-EMHostsBlock -Lines $b.Lines -V2) -and
                 ((Remove-EMHostsBlock -Lines $b.Lines) -join "`n") -ceq ($clean -join "`n")) {
                 $item = Get-Item -LiteralPath $Script:HostsFile -Force
                 $readOnly = $item.IsReadOnly
                 if ($readOnly) { $item.IsReadOnly = $false }
-                try { [IO.File]::WriteAllBytes($Script:HostsFile, [IO.File]::ReadAllBytes($backup)) }
-                finally { if ($readOnly) { (Get-Item -LiteralPath $Script:HostsFile -Force).IsReadOnly = $true } }
+                try {
+                    [IO.File]::WriteAllBytes($Script:HostsFile, [IO.File]::ReadAllBytes($backup))
+                } finally {
+                    if ($readOnly) { (Get-Item -LiteralPath $Script:HostsFile -Force).IsReadOnly = $true }
+                }
                 [void](Invoke-EMNative 'ipconfig.exe' @('/flushdns'))
                 $exact = $true
             }
@@ -1194,7 +1433,10 @@ function Get-EMLegacyItems {
     param($State)
     if (-not $State) { $State = New-EMState }
     $items = New-Object System.Collections.ArrayList
-    $add = { param($Id, $Text, $Ambiguous) [void]$items.Add([pscustomobject]@{ Id = $Id; Description = $Text; Ambiguous = [bool]$Ambiguous }) }
+    $add = {
+        param($Id, $Text, $Ambiguous)
+        [void]$items.Add([pscustomobject]@{ Id = $Id; Description = $Text; Ambiguous = [bool]$Ambiguous })
+    }
 
     $tracked = {
         param($Key, $Name)
@@ -1282,8 +1524,13 @@ function Invoke-EMLegacyRepair {
     # n'empêche pas les autres réparations ni l'action principale.
     $step = {
         param([string]$Text, [scriptblock]$Body)
-        try { & $Body; [void]$done.Add($Text); Write-EMLog $Text OK }
-        catch { Write-EMLog "$Text : impossible ($($_.Exception.Message))" WARN }
+        try {
+            & $Body
+            [void]$done.Add($Text)
+            Write-EMLog $Text OK
+        } catch {
+            Write-EMLog "$Text : impossible ($($_.Exception.Message))" WARN
+        }
     }
 
     if ($ids -contains 'IfeoV2') {
@@ -1309,7 +1556,11 @@ function Invoke-EMLegacyRepair {
     if ($ids -contains 'AppLockerRule') {
         & $step 'Fausse règle AppLocker supprimée' {
             $base = Open-EMBaseKey 'HKLM'
-            try { $base.DeleteSubKeyTree("$srpRoot\Exe\{EdgeManager-Block-Rule}", $false) } finally { $base.Close() }
+            try {
+                $base.DeleteSubKeyTree("$srpRoot\Exe\{EdgeManager-Block-Rule}", $false)
+            } finally {
+                $base.Close()
+            }
         }
     }
     if ($ids -contains 'AppLockerRule' -or $ids -contains 'AppLockerEmpty') {
@@ -1427,7 +1678,11 @@ function Get-EMModulesStatus {
     }
     if ($mode -eq 'Redirect') {
         $exe = Get-EMDebuggerPath $values[0]
-        if (-not $exe -or -not (Test-Path -LiteralPath $exe)) { $blockState = 'Partial'; $mode = 'Broken'; $detail = 'Redirecteur introuvable : réappliquez ce module' }
+        if (-not $exe -or -not (Test-Path -LiteralPath $exe)) {
+            $blockState = 'Partial'
+            $mode = 'Broken'
+            $detail = 'Redirecteur introuvable : réappliquez ce module'
+        }
     }
     if ($mode -in @('LegacyV2', 'Foreign')) { $blockState = 'Partial' }
     $blockModule = New-EMModuleState 'Block' $blockState $detail
@@ -1436,8 +1691,22 @@ function Get-EMModulesStatus {
 
     $present = @(Get-EMEdgeShortcuts).Count
     $moved = @($State.Shortcuts | Where-Object { $_.Backup -and (Test-Path -LiteralPath $_.Backup) }).Count
-    $scState = if ($present -eq 0 -and $moved -gt 0) { 'Applied' } elseif ($present -gt 0 -and $moved -gt 0) { 'Partial' } elseif ($present -gt 0) { 'NotApplied' } else { 'NotApplicable' }
-    $scDetail = if ($present -gt 0) { "$present raccourci(s) Edge présent(s)" } elseif ($moved -gt 0) { "$moved raccourci(s) sauvegardé(s)" } else { 'Aucun raccourci Edge' }
+    $scState = if ($present -eq 0 -and $moved -gt 0) {
+        'Applied'
+    } elseif ($present -gt 0 -and $moved -gt 0) {
+        'Partial'
+    } elseif ($present -gt 0) {
+        'NotApplied'
+    } else {
+        'NotApplicable'
+    }
+    $scDetail = if ($present -gt 0) {
+        "$present raccourci(s) Edge présent(s)"
+    } elseif ($moved -gt 0) {
+        "$moved raccourci(s) sauvegardé(s)"
+    } else {
+        'Aucun raccourci Edge'
+    }
     $out += New-EMModuleState 'Shortcuts' $scState $scDetail
 
     $tasks = @(Get-EMEdgeTasks)
@@ -1552,7 +1821,10 @@ function Invoke-EMDisable {
     $legacy = @(Invoke-EMLegacyRepair)
     if ($legacy.Count -gt 0) { [void]$results.Add((New-EMResult 'Legacy' 'OK' "$($legacy.Count) résidu(s) de la v2 nettoyé(s)")) }
 
-    if ($RestorePoint) { Set-EMProgress 6 'Point de restauration…'; New-EMRestorePoint }
+    if ($RestorePoint) {
+        Set-EMProgress 6 'Point de restauration…'
+        New-EMRestorePoint
+    }
 
     $i = 0
     foreach ($m in $Selected) {
@@ -1597,7 +1869,9 @@ function Test-EMModuleArtifacts {
             return $false
         }
         'Block' {
-            foreach ($k in Get-EMIfeoKeys) { if ((Get-EMDebuggerKind (Get-EMRegValue -Key $k -Name 'Debugger')) -in @('Silent', 'Redirect')) { return $true } }
+            foreach ($k in Get-EMIfeoKeys) {
+                if ((Get-EMDebuggerKind (Get-EMRegValue -Key $k -Name 'Debugger')) -in @('Silent', 'Redirect')) { return $true }
+            }
             return (Test-Path -LiteralPath (Join-Path $Script:RedirectorDir 'EdgeManager.exe'))
         }
         'Hosts' { try { return (Test-EMHostsBlock -Lines (Read-EMHosts).Lines) } catch { return $false } }
@@ -1795,8 +2069,14 @@ function Show-EMActionResult {
 
 function Invoke-EMElevated {
     param([string]$ForAction)
-    if (-not $PSCommandPath) { Write-EMLog 'Droits administrateur requis.' ERROR; return 3 }
-    if ($Silent) { Write-EMLog 'Droits administrateur requis : exécutez ce script depuis une console administrateur.' ERROR; return 3 }
+    if (-not $PSCommandPath) {
+        Write-EMLog 'Droits administrateur requis.' ERROR
+        return 3
+    }
+    if ($Silent) {
+        Write-EMLog 'Droits administrateur requis : exécutez ce script depuis une console administrateur.' ERROR
+        return 3
+    }
     $argList = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $PSCommandPath), '-Action', $ForAction)
     if ($Modules) { $argList += @('-Modules', ((Resolve-EMModules) -join ',')) }
     elseif ($Methods) { $argList += @('-Methods', $Methods) }
@@ -1859,7 +2139,11 @@ function Start-EMMenu {
         Write-Host ''
         $choice = (Read-Host '   Votre choix').Trim().ToUpperInvariant()
         if ($choice -in @('Q', '')) { return 0 }
-        if ($choice -eq '1') { Show-EMStatus $s; [void](Read-Host '   Entrée pour revenir au menu'); continue }
+        if ($choice -eq '1') {
+            Show-EMStatus $s
+            [void](Read-Host '   Entrée pour revenir au menu')
+            continue
+        }
         if ($choice -in @('2', '3', '4', '5') -and -not $isAdmin) {
             Write-Host '   Droits administrateur requis pour cette action.' -ForegroundColor Red
             Start-Sleep -Seconds 2
@@ -1873,7 +2157,10 @@ function Start-EMMenu {
             '6' { Invoke-EMCleanUserData }
             default { $null }
         }
-        if ($r) { Show-EMActionResult $r; [void](Read-Host '   Entrée pour revenir au menu') }
+        if ($r) {
+            Show-EMActionResult $r
+            [void](Read-Host '   Entrée pour revenir au menu')
+        }
     }
 }
 
@@ -1881,7 +2168,10 @@ function Invoke-EMConsole {
     if ($Action -eq 'Menu') { return Start-EMMenu }
     if ($Action -eq 'Status') {
         $s = Get-EMStatus
-        if ($Json) { $Script:PendingOutput = ConvertTo-Json -InputObject $s -Depth 5; return 0 }
+        if ($Json) {
+            $Script:PendingOutput = ConvertTo-Json -InputObject $s -Depth 5
+            return 0
+        }
         Show-EMBanner
         Show-EMStatus $s
         return 0
@@ -1905,13 +2195,19 @@ if ($Bridge) {
     # Mode intégré (EdgeManager.exe) : renvoie des objets à l'interface
     switch ($Action) {
         'Status'        { if ($Json) { ConvertTo-Json -InputObject (Get-EMStatus) -Depth 5 } else { Get-EMStatus } }
-        'Disable'       { Assert-EMAdmin; Invoke-EMDisable -Selected @(Resolve-EMModules) }
+        'Disable' {
+            Assert-EMAdmin
+            Invoke-EMDisable -Selected @(Resolve-EMModules)
+        }
         'Enable'        {
             Assert-EMAdmin
             if ($Modules) { Invoke-EMEnable -Selected @(Resolve-EMModules) -Full $false }
             else { Invoke-EMEnable -Selected $Script:AllModules -Full $true }
         }
-        'Repair'        { Assert-EMAdmin; Invoke-EMRepair }
+        'Repair' {
+            Assert-EMAdmin
+            Invoke-EMRepair
+        }
         'CleanUserData' { Invoke-EMCleanUserData }
         default         { throw "Action non prise en charge en mode intégré : $Action" }
     }

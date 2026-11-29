@@ -20,7 +20,8 @@ namespace EdgeManager
 
         public RedirectDecision(RedirectKind kind, string target)
         {
-            Kind = kind; Target = target;
+            Kind = kind;
+            Target = target;
         }
 
         public override string ToString() { return Kind + (Target != null ? " -> " + Target : ""); }
@@ -32,8 +33,12 @@ namespace EdgeManager
     /// </summary>
     public static class Redirector
     {
+        // Variable d'environnement héritée par le navigateur lancé : si Edge nous rappelle malgré tout,
+        // on s'arrête au lieu de relancer le lien en boucle.
         const string LoopGuard = "EDGEMANAGER_REDIRECTING";
 
+        // Lancements d'Edge sans fenêtre (ouverture de session, installeur, notifications…) :
+        // il n'y a rien à rediriger, on les ignore sans rien afficher.
         static readonly string[] BackgroundFlags =
         {
             "--no-startup-window", "--win-session-start", "--headless", "--type=", "--from-installer",
@@ -59,6 +64,7 @@ namespace EdgeManager
                     return 0;
 
                 case RedirectKind.OpenUrl:
+                    // Si Edge est encore le navigateur par défaut, ouvrir le lien nous relancerait aussitôt.
                     if (Environment.GetEnvironmentVariable(LoopGuard) == "1" || DefaultBrowser.IsEdge())
                         return ShowNotice(NoticeType.EdgeIsDefault, decision.Target);
                     Environment.SetEnvironmentVariable(LoopGuard, "1");
@@ -75,7 +81,9 @@ namespace EdgeManager
                 case RedirectKind.OpenWith:
                     try
                     {
-                        Process.Start(new ProcessStartInfo("rundll32.exe", "shell32.dll,OpenAs_RunDLL " + decision.Target) { UseShellExecute = false });
+                        // Fichier local : la boîte « Ouvrir avec » de Windows laisse choisir l'application.
+                        Process.Start(new ProcessStartInfo("rundll32.exe",
+                            "shell32.dll,OpenAs_RunDLL " + decision.Target) { UseShellExecute = false });
                         return 0;
                     }
                     catch { return ShowNotice(NoticeType.Launched, null); }
@@ -95,13 +103,19 @@ namespace EdgeManager
             {
                 var path = Environment.GetEnvironmentVariable("EDGEMANAGER_TRACE");
                 if (string.IsNullOrEmpty(path)) return;
-                File.AppendAllText(path, DateTime.Now.ToString("s") + "\t" + decision + "\t" + commandLine + Environment.NewLine, Encoding.UTF8);
+                File.AppendAllText(path,
+                    DateTime.Now.ToString("s") + "\t" + decision + "\t" + commandLine + Environment.NewLine,
+                    Encoding.UTF8);
             }
             catch { }
         }
 
-        // ───────────────────────── Analyse de la ligne de commande ─────────────────────────
+        #region Analyse de la ligne de commande
 
+        /// <summary>
+        /// Décide quoi faire d'une ligne de commande destinée à msedge.exe. Sans effet de bord
+        /// (hormis le test d'existence d'un fichier local), ce qui permet de la tester isolément.
+        /// </summary>
         public static RedirectDecision Resolve(string commandLine, string searchEngine)
         {
             string rest = commandLine ?? "";
@@ -109,10 +123,11 @@ namespace EdgeManager
             if (marker >= 0) rest = rest.Substring(marker + "--edge-redirect".Length);
             rest = rest.Trim();
 
-            // Premier jeton = chemin de msedge.exe transmis par Windows
+            // Premier jeton = chemin de msedge.exe transmis par Windows (absent si l'on est appelé directement)
             string first, remainder;
             SplitFirst(rest, out first, out remainder);
-            if (first != null && first.Trim('"').EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) rest = remainder.Trim();
+            if (first != null && first.Trim('"').EndsWith(".exe", StringComparison.OrdinalIgnoreCase))
+                rest = remainder.Trim();
 
             foreach (var flag in BackgroundFlags)
                 if (rest.IndexOf(flag, StringComparison.OrdinalIgnoreCase) >= 0)
@@ -122,15 +137,26 @@ namespace EdgeManager
             int single = rest.IndexOf("--single-argument", StringComparison.OrdinalIgnoreCase);
             if (single >= 0)
             {
+                // Tout ce qui suit --single-argument forme un seul argument, espaces compris.
                 target = rest.Substring(single + "--single-argument".Length).Trim().Trim('"');
             }
             else
             {
                 foreach (var token in SplitArgs(rest))
                 {
-                    if (token.StartsWith("--app-url=", StringComparison.OrdinalIgnoreCase)) { target = token.Substring(10); break; }
-                    if (token.StartsWith("--app=", StringComparison.OrdinalIgnoreCase)) { target = token.Substring(6); break; }
-                    if (token.StartsWith("-") || token.StartsWith("/prefetch", StringComparison.OrdinalIgnoreCase)) continue;
+                    if (token.StartsWith("--app-url=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        target = token.Substring(10);
+                        break;
+                    }
+                    if (token.StartsWith("--app=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        target = token.Substring(6);
+                        break;
+                    }
+                    // Autres options de msedge.exe : la cible est le premier argument qui n'en est pas une.
+                    if (token.StartsWith("-") || token.StartsWith("/prefetch", StringComparison.OrdinalIgnoreCase))
+                        continue;
                     target = token;
                     break;
                 }
@@ -142,12 +168,15 @@ namespace EdgeManager
                 return new RedirectDecision(pwa ? RedirectKind.NoticeUnsupported : RedirectKind.NoticeLaunched, null);
             }
 
+            // Protocole microsoft-edge: utilisé par la recherche Windows et les widgets, sous deux formes :
+            // microsoft-edge:?launchContext1=…&url=<adresse encodée> ou microsoft-edge:<adresse>.
             if (target.StartsWith("microsoft-edge:", StringComparison.OrdinalIgnoreCase))
             {
                 string t = target.Substring("microsoft-edge:".Length).TrimStart('/');
                 if (t.StartsWith("?") || t.IndexOf("url=", StringComparison.OrdinalIgnoreCase) >= 0)
                     t = QueryValue(t.TrimStart('?'), "url");
-                else if (t.StartsWith("http%3A", StringComparison.OrdinalIgnoreCase) || t.StartsWith("https%3A", StringComparison.OrdinalIgnoreCase))
+                else if (t.StartsWith("http%3A", StringComparison.OrdinalIgnoreCase)
+                         || t.StartsWith("https%3A", StringComparison.OrdinalIgnoreCase))
                     t = SafeUnescape(t);
                 target = t;
                 if (string.IsNullOrWhiteSpace(target)) return new RedirectDecision(RedirectKind.NoticeLaunched, null);
@@ -170,20 +199,28 @@ namespace EdgeManager
             }
 
             Uri uri;
+            // Domaine nu (www.exemple.fr) : on suppose https.
             if (!target.Contains("://") && !target.Contains(" ") && target.Contains(".") && !target.StartsWith("."))
                 target = "https://" + target;
-            if (Uri.TryCreate(target, UriKind.Absolute, out uri) && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
+            if (Uri.TryCreate(target, UriKind.Absolute, out uri)
+                && (uri.Scheme == Uri.UriSchemeHttp || uri.Scheme == Uri.UriSchemeHttps))
                 return new RedirectDecision(RedirectKind.OpenUrl, RewriteSearch(uri, searchEngine));
 
             return new RedirectDecision(RedirectKind.NoticeUnsupported, target);
         }
 
+        /// <summary>
+        /// Transpose une recherche Bing (lancée depuis Windows) vers le moteur choisi.
+        /// Toute autre adresse, ou le moteur « bing », laisse le lien inchangé.
+        /// </summary>
         public static string RewriteSearch(Uri uri, string engine)
         {
             string template;
-            if (string.IsNullOrEmpty(engine) || !SearchTemplates.TryGetValue(engine, out template)) return uri.AbsoluteUri;
+            if (string.IsNullOrEmpty(engine) || !SearchTemplates.TryGetValue(engine, out template))
+                return uri.AbsoluteUri;
             string host = uri.Host.ToLowerInvariant();
-            if ((host != "www.bing.com" && host != "bing.com") || !uri.AbsolutePath.StartsWith("/search", StringComparison.OrdinalIgnoreCase))
+            if ((host != "www.bing.com" && host != "bing.com")
+                || !uri.AbsolutePath.StartsWith("/search", StringComparison.OrdinalIgnoreCase))
                 return uri.AbsoluteUri;
             string q = QueryValue(uri.Query.TrimStart('?'), "q", true);
             if (string.IsNullOrWhiteSpace(q)) return uri.AbsoluteUri;
@@ -209,40 +246,68 @@ namespace EdgeManager
             try { return Uri.UnescapeDataString(s); } catch { return s; }
         }
 
+        /// <summary>Chemin avec lettre de lecteur (C:\ ou C:/) ou chemin réseau UNC (\\serveur\partage).</summary>
         static bool LooksLikeLocalPath(string s)
         {
-            return (s.Length > 2 && char.IsLetter(s[0]) && s[1] == ':' && (s[2] == '\\' || s[2] == '/')) || s.StartsWith(@"\\");
+            return (s.Length > 2 && char.IsLetter(s[0]) && s[1] == ':' && (s[2] == '\\' || s[2] == '/'))
+                || s.StartsWith(@"\\");
         }
 
+        /// <summary>Sépare le premier jeton (éventuellement entre guillemets) du reste de la ligne.</summary>
         static void SplitFirst(string s, out string first, out string remainder)
         {
-            first = null; remainder = s;
+            first = null;
+            remainder = s;
             if (string.IsNullOrEmpty(s)) return;
             int end;
             if (s[0] == '"')
             {
                 end = s.IndexOf('"', 1);
-                if (end < 0) { first = s; remainder = ""; return; }
+                if (end < 0)
+                {
+                    first = s;
+                    remainder = "";
+                    return;
+                }
                 first = s.Substring(0, end + 1);
                 remainder = s.Substring(end + 1);
                 return;
             }
             end = s.IndexOfAny(new[] { ' ', '\t' });
-            if (end < 0) { first = s; remainder = ""; return; }
+            if (end < 0)
+            {
+                first = s;
+                remainder = "";
+                return;
+            }
             first = s.Substring(0, end);
             remainder = s.Substring(end + 1);
         }
 
+        /// <summary>
+        /// Découpe les arguments comme le fait Windows : les guillemets regroupent les espaces
+        /// et "" produit un argument vide.
+        /// </summary>
         static IEnumerable<string> SplitArgs(string s)
         {
             var current = new StringBuilder();
             bool quoted = false, any = false;
             foreach (char c in s)
             {
-                if (c == '"') { quoted = !quoted; any = true; continue; }
+                if (c == '"')
+                {
+                    quoted = !quoted;
+                    any = true;
+                    continue;
+                }
                 if (!quoted && char.IsWhiteSpace(c))
                 {
-                    if (any || current.Length > 0) { yield return current.ToString(); current.Clear(); any = false; }
+                    if (any || current.Length > 0)
+                    {
+                        yield return current.ToString();
+                        current.Clear();
+                        any = false;
+                    }
                     continue;
                 }
                 current.Append(c);
@@ -261,7 +326,9 @@ namespace EdgeManager
             catch { return null; }
         }
 
-        // ───────────────────────── Notification ─────────────────────────
+        #endregion
+
+        #region Notification
 
         public enum NoticeType { Launched, EdgeIsDefault, Unsupported }
 
@@ -272,7 +339,15 @@ namespace EdgeManager
             Theme.Apply(Settings.Load().Theme);
             var w = BuildNotice(type, url);
             var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(15) };
-            timer.Tick += (s, e) => { if (!w.IsMouseOver) { timer.Stop(); w.Close(); } };
+            // Fermeture automatique, reportée tant que la souris survole la notification.
+            timer.Tick += (s, e) =>
+            {
+                if (!w.IsMouseOver)
+                {
+                    timer.Stop();
+                    w.Close();
+                }
+            };
             timer.Start();
             app.Run(w);
             return 0;
@@ -314,7 +389,11 @@ namespace EdgeManager
                 case NoticeType.Unsupported:
                     title.Text = "Microsoft Edge est désactivé";
                     text.Text = "Ce contenu nécessitait Microsoft Edge, qui a été désactivé sur ce poste par Edge Manager.";
-                    if (!string.IsNullOrEmpty(url)) { urlText.Text = url; urlText.Visibility = Visibility.Visible; }
+                    if (!string.IsNullOrEmpty(url))
+                    {
+                        urlText.Text = url;
+                        urlText.Visibility = Visibility.Visible;
+                    }
                     add("OK", "PrimaryButton", null);
                     break;
                 default:
@@ -334,5 +413,7 @@ namespace EdgeManager
             w.MouseLeftButtonDown += (s, e) => { try { w.DragMove(); } catch { } };
             return w;
         }
+
+        #endregion
     }
 }

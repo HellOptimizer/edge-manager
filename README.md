@@ -3,6 +3,9 @@
 Gestionnaire avancé de Microsoft Edge pour Windows 10 et 11, par Hell Optimizer ([helloptimizer.fr/software/edge-manager](https://helloptimizer.fr/software/edge-manager)).
 Désactive Edge de façon fiable et **entièrement réversible**, sans casser WebView2 (Teams, Outlook, Widgets…).
 
+- Page de téléchargement : https://helloptimizer.fr/download/edge-manager
+- Version publiée : [Release v3.0.0](https://github.com/HellOptimizer/edge-manager/releases/tag/v3.0.0), exécutable identique à celui du site (voir `VERIFIER.md`)
+
 ![Logo](assets/logo-256.png)
 
 ## Contenu

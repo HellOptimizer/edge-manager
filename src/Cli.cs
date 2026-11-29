@@ -10,7 +10,8 @@ namespace EdgeManager
 {
     /// <summary>
     /// Ligne de commande (déploiement GPO / Intune / RMM).
-    ///   EdgeManager.exe /disable [/strict | /modules:Policies,Block] [/noredirect] [/search:google] [/restorepoint] [/silent]
+    ///   EdgeManager.exe /disable [/strict | /modules:Policies,Block] [/noredirect] [/search:google]
+    ///                            [/restorepoint] [/silent]
     ///   EdgeManager.exe /enable [/modules:...] [/silent]
     ///   EdgeManager.exe /status [/json]
     ///   EdgeManager.exe /repair [/silent]
@@ -40,40 +41,82 @@ namespace EdgeManager
                 var a = Normalize(raw);
                 int colon = a.IndexOf(':');
                 string key = colon >= 0 ? a.Substring(0, colon) : a;
+                // La valeur est relue dans l'argument d'origine pour garder sa casse (chemin de /out:).
                 string val = colon >= 0 ? raw.TrimStart('/', '-').Substring(colon + 1) : null;
                 switch (key)
                 {
-                    case "disable": case "enable": case "status": case "repair": action = key; break;
-                    case "help": case "?": case "h": action = "help"; break;
-                    case "strict": strict = true; break;
-                    case "recommended": strict = false; break;
-                    case "modules": modules = val; break;
-                    case "noredirect": noRedirect = true; break;
-                    case "search": search = val == null ? null : val.ToLowerInvariant(); break;
-                    case "restorepoint": restorePoint = true; break;
-                    case "silent": case "quiet": case "q": silent = true; break;
-                    case "json": json = true; break;
-                    case "out": outFile = val; break;
-                    case "no-elevate": break;
+                    case "disable":
+                    case "enable":
+                    case "status":
+                    case "repair":
+                        action = key;
+                        break;
+                    case "help":
+                    case "?":
+                    case "h":
+                        action = "help";
+                        break;
+                    case "strict":
+                        strict = true;
+                        break;
+                    case "recommended":
+                        strict = false;
+                        break;
+                    case "modules":
+                        modules = val;
+                        break;
+                    case "noredirect":
+                        noRedirect = true;
+                        break;
+                    case "search":
+                        search = val == null ? null : val.ToLowerInvariant();
+                        break;
+                    case "restorepoint":
+                        restorePoint = true;
+                        break;
+                    case "silent":
+                    case "quiet":
+                    case "q":
+                        silent = true;
+                        break;
+                    case "json":
+                        json = true;
+                        break;
+                    case "out":
+                        outFile = val;
+                        break;
+                    case "no-elevate":
+                        // Option de l'interface graphique : acceptée ici sans effet.
+                        break;
                     default:
                         return Fail(silent, "Argument inconnu : " + raw + "  (EdgeManager.exe /help)", 4);
                 }
             }
 
+            // EdgeManager.exe est une application fenêtrée : pour écrire dans l'invite de commandes,
+            // il faut se rattacher à la console du processus parent.
             bool attached = outFile == null && Native.AttachConsole(-1);
             TextWriter writer = null;
             try
             {
-                if (outFile != null) writer = new StreamWriter(outFile, false, new UTF8Encoding(false)) { AutoFlush = true };
+                if (outFile != null)
+                    writer = new StreamWriter(outFile, false, new UTF8Encoding(false)) { AutoFlush = true };
                 else if (attached)
                 {
-                    var stdout = new StreamWriter(Console.OpenStandardOutput(), Console.OutputEncoding) { AutoFlush = true };
+                    var stdout = new StreamWriter(Console.OpenStandardOutput(), Console.OutputEncoding)
+                    {
+                        AutoFlush = true
+                    };
                     writer = stdout;
                     writer.WriteLine();
                 }
                 var output = writer ?? TextWriter.Null;
 
-                if (action == "help" || action == null) { PrintHelp(output); return 0; }
+                if (action == "help" || action == null)
+                {
+                    PrintHelp(output);
+                    return 0;
+                }
 
                 if (search != null && !Settings.SearchEngines.Contains(search))
                     return Report(output, silent, "Moteur de recherche inconnu : " + search, 4);
@@ -91,13 +134,20 @@ namespace EdgeManager
                     if (json) p["Json"] = true;
                     var r = Engine.Run("Status", p, bridge);
                     if (r.Error != null) return Report(output, false, "Erreur : " + r.Error.Message, 1);
-                    if (json) { output.WriteLine(r.FirstString()); return 0; }
+                    if (json)
+                    {
+                        output.WriteLine(r.FirstString());
+                        return 0;
+                    }
                     PrintStatus(output, StatusModel.From(r.Find("Overall")));
                     return 0;
                 }
 
-                if (!string.IsNullOrEmpty(modules)) p["Modules"] = modules.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
-                else if (action == "disable") p["Preset"] = strict ? "Strict" : "Recommended";
+                // Une liste explicite de modules l'emporte sur le profil (recommandé ou strict).
+                if (!string.IsNullOrEmpty(modules))
+                    p["Modules"] = modules.Split(new[] { ',', ';' }, StringSplitOptions.RemoveEmptyEntries);
+                else if (action == "disable")
+                    p["Preset"] = strict ? "Strict" : "Recommended";
 
                 string engineAction = action == "disable" ? "Disable" : action == "enable" ? "Enable" : "Repair";
                 if (action == "disable")
@@ -112,8 +162,9 @@ namespace EdgeManager
                 if (!silent)
                 {
                     output.WriteLine();
-                    output.WriteLine(result.Success ? "Opération terminée avec succès." :
-                                     result.ExitCode == 2 ? "Opération terminée avec des erreurs (voir ci-dessus)." : "L'opération a échoué.");
+                    output.WriteLine(result.Success ? "Opération terminée avec succès."
+                                   : result.ExitCode == 2 ? "Opération terminée avec des erreurs (voir ci-dessus)."
+                                   : "L'opération a échoué.");
                     foreach (var l in result.Lines.Where(x => x.Status == "ERROR"))
                         output.WriteLine("  [X] " + l.Title + " : " + l.Message);
                 }
@@ -121,10 +172,23 @@ namespace EdgeManager
             }
             finally
             {
-                if (writer != null) { try { writer.Flush(); if (outFile != null) writer.Dispose(); } catch { } }
+                if (writer != null)
+                {
+                    try
+                    {
+                        writer.Flush();
+                        // On ferme le fichier /out:, jamais la sortie standard de la console.
+                        if (outFile != null) writer.Dispose();
+                    }
+                    catch { }
+                }
             }
         }
 
+        /// <summary>
+        /// Relance la commande avec élévation. L'instance élevée n'a pas accès à la console d'origine :
+        /// elle écrit dans un fichier temporaire (/out:) que l'on recopie ensuite ici.
+        /// </summary>
         static int RunElevated(string[] args, TextWriter output, bool silent)
         {
             string temp = Path.Combine(Path.GetTempPath(), "EdgeManager_" + Guid.NewGuid().ToString("N") + ".log");
@@ -170,13 +234,18 @@ namespace EdgeManager
             o.WriteLine("Edge Manager " + AppInfo.Version + " - " + s.ComputerName);
             o.WriteLine();
             o.WriteLine("  État                  : " + verdict);
-            o.WriteLine("  Microsoft Edge        : " + (s.EdgeInstalled ? s.EdgeVersion + " (" + s.EdgeChannels + ")" : "Non installé"));
+            o.WriteLine("  Microsoft Edge        : "
+                + (s.EdgeInstalled ? s.EdgeVersion + " (" + s.EdgeChannels + ")" : "Non installé"));
             o.WriteLine("  WebView2 Runtime      : " + (s.WebView2Installed ? s.WebView2Version : "Absent"));
-            o.WriteLine("  Navigateur par défaut : " + (string.IsNullOrEmpty(s.DefaultBrowserName) ? "Non défini" : s.DefaultBrowserName));
+            o.WriteLine("  Navigateur par défaut : "
+                + (string.IsNullOrEmpty(s.DefaultBrowserName) ? "Non défini" : s.DefaultBrowserName));
             o.WriteLine();
             foreach (var m in s.Modules)
             {
-                string st = m.State == "Applied" ? "Appliqué" : m.State == "Partial" ? "Partiel" : m.State == "NotApplicable" ? "Sans objet" : "Non appliqué";
+                string st = m.State == "Applied" ? "Appliqué"
+                          : m.State == "Partial" ? "Partiel"
+                          : m.State == "NotApplicable" ? "Sans objet"
+                          : "Non appliqué";
                 o.WriteLine("  " + (m.Title ?? m.Id).PadRight(26) + st.PadRight(14) + m.Detail);
             }
             if (s.Legacy.Count > 0)
@@ -189,7 +258,8 @@ namespace EdgeManager
 
         static void PrintHelp(TextWriter o)
         {
-            o.WriteLine("Edge Manager " + AppInfo.Version + " - Gestionnaire avancé de Microsoft Edge (" + AppInfo.Company + ")");
+            o.WriteLine("Edge Manager " + AppInfo.Version
+                + " - Gestionnaire avancé de Microsoft Edge (" + AppInfo.Company + ")");
             o.WriteLine();
             o.WriteLine("Utilisation :");
             o.WriteLine("  EdgeManager.exe                      Interface graphique");

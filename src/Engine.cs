@@ -70,6 +70,8 @@ namespace EdgeManager
             try
             {
                 var iss = InitialSessionState.CreateDefault();
+                // Le script est embarqué dans l'exécutable : la stratégie d'exécution du poste
+                // (souvent Restricted ou AllSigned) ne doit pas l'empêcher de tourner.
                 iss.ExecutionPolicy = Microsoft.PowerShell.ExecutionPolicy.Bypass;
                 using (var runspace = RunspaceFactory.CreateRunspace(iss))
                 {
@@ -84,6 +86,8 @@ namespace EdgeManager
                             foreach (var kv in parameters)
                                 if (kv.Value != null) ps.AddParameter(kv.Key, kv.Value);
 
+                        // Les erreurs non bloquantes du script sont relayées au journal en avertissements.
+                        // DataAdded est déclenché sur le thread du pipeline, d'où le verrou.
                         var errors = ps.Streams.Error;
                         errors.DataAdded += (s, e) =>
                         {
@@ -117,6 +121,10 @@ namespace EdgeManager
             return p == null ? null : p.Value;
         }
 
+        /// <summary>
+        /// Comme Raw, mais renvoie la valeur .NET enveloppée par un PSObject ;
+        /// les PSCustomObject restent des PSObject pour pouvoir lire leurs propriétés.
+        /// </summary>
         public static object Get(PSObject o, string name)
         {
             var v = Raw(o, name);
@@ -153,12 +161,20 @@ namespace EdgeManager
             return v as PSObject ?? new PSObject(v);
         }
 
+        /// <summary>
+        /// Énumère une propriété qui peut contenir une liste, un objet seul ou rien :
+        /// PowerShell déroule les tableaux d'un seul élément, le code appelant n'a pas à le savoir.
+        /// </summary>
         public static IEnumerable<PSObject> Items(PSObject o, string name)
         {
             var v = Raw(o, name);
             var pso = v as PSObject;
             if (pso != null) v = pso.BaseObject;
-            if (v == null || v is PSCustomObject) { if (pso != null && v is PSCustomObject) yield return pso; yield break; }
+            if (v == null || v is PSCustomObject)
+            {
+                if (pso != null && v is PSCustomObject) yield return pso;
+                yield break;
+            }
             var en = v as IEnumerable;
             if (en != null && !(v is string))
             {
@@ -176,10 +192,20 @@ namespace EdgeManager
         public readonly bool Recommended;
         public readonly bool Caution;
 
-        ModuleInfo(string id, string title, string icon, string description, string impact, bool recommended, bool caution)
+        ModuleInfo(string id, string title, string icon, string description, string impact,
+                   bool recommended, bool caution)
         {
-            Id = id; Title = title; Icon = icon; Description = description; Impact = impact; Recommended = recommended; Caution = caution;
+            Id = id;
+            Title = title;
+            Icon = icon;
+            Description = description;
+            Impact = impact;
+            Recommended = recommended;
+            Caution = caution;
         }
+
+        // Ordre d'affichage des modules. L'identifiant est celui attendu par edge.ps1 (-Modules),
+        // l'icône est un caractère de la police IconFont (Segoe Fluent Icons) définie dans Theme.xaml.
 
         public static readonly ModuleInfo[] All =
         {
@@ -234,7 +260,8 @@ namespace EdgeManager
 
     public sealed class StatusModel
     {
-        public string EngineVersion, ComputerName, UserName, OsName, Overall, BlockMode, LastApplied, SearchEngine, LogFile, BackupDir;
+        public string EngineVersion, ComputerName, UserName, OsName, Overall, BlockMode, LastApplied,
+                      SearchEngine, LogFile, BackupDir;
         public bool IsAdmin, EdgeInstalled, WebView2Installed, DefaultIsEdge;
         public string EdgeVersion, EdgeChannels, WebView2Version, DefaultBrowserName, DefaultBrowserProgId;
         public int EdgeProcesses;
@@ -244,7 +271,8 @@ namespace EdgeManager
 
         public ModuleState Module(string id)
         {
-            return Modules.FirstOrDefault(m => m.Id == id) ?? new ModuleState { Id = id, State = "NotApplied", Detail = "" };
+            return Modules.FirstOrDefault(m => m.Id == id)
+                ?? new ModuleState { Id = id, State = "NotApplied", Detail = "" };
         }
 
         public bool Protected { get { return Overall == "Protected"; } }
@@ -281,14 +309,25 @@ namespace EdgeManager
             s.DefaultIsEdge = PSX.Bool(br, "IsEdge");
 
             foreach (var m in PSX.Items(o, "Modules"))
-                s.Modules.Add(new ModuleState { Id = PSX.Str(m, "Id"), Title = PSX.Str(m, "Title"), State = PSX.Str(m, "State"), Detail = PSX.Str(m, "Detail") });
+                s.Modules.Add(new ModuleState
+                {
+                    Id = PSX.Str(m, "Id"),
+                    Title = PSX.Str(m, "Title"),
+                    State = PSX.Str(m, "State"),
+                    Detail = PSX.Str(m, "Detail")
+                });
             foreach (var m in PSX.Items(o, "AppliedModules"))
             {
                 var id = m.BaseObject as string ?? m.ToString();
                 if (!string.IsNullOrEmpty(id)) s.AppliedModules.Add(id);
             }
             foreach (var l in PSX.Items(o, "Legacy"))
-                s.Legacy.Add(new LegacyItem { Id = PSX.Str(l, "Id"), Description = PSX.Str(l, "Description"), Ambiguous = PSX.Bool(l, "Ambiguous") });
+                s.Legacy.Add(new LegacyItem
+                {
+                    Id = PSX.Str(l, "Id"),
+                    Description = PSX.Str(l, "Description"),
+                    Ambiguous = PSX.Bool(l, "Ambiguous")
+                });
             return s;
         }
     }
@@ -312,15 +351,28 @@ namespace EdgeManager
             if (r.Error != null)
             {
                 a.Success = false;
+                // Code 3 (droits insuffisants) si le moteur a refusé de s'exécuter sans élévation.
                 a.ExitCode = r.Error.Message.IndexOf("administrateur", StringComparison.OrdinalIgnoreCase) >= 0 ? 3 : 1;
-                a.Lines.Add(new ActionLine { Module = "Engine", Title = "Moteur", Status = "ERROR", Message = r.Error.Message });
+                a.Lines.Add(new ActionLine
+                {
+                    Module = "Engine",
+                    Title = "Moteur",
+                    Status = "ERROR",
+                    Message = r.Error.Message
+                });
                 a.Errors = 1;
                 return a;
             }
             var o = r.Find("Results");
             if (o == null)
             {
-                a.Lines.Add(new ActionLine { Module = "Engine", Title = "Moteur", Status = "ERROR", Message = "Aucun résultat renvoyé par le moteur." });
+                a.Lines.Add(new ActionLine
+                {
+                    Module = "Engine",
+                    Title = "Moteur",
+                    Status = "ERROR",
+                    Message = "Aucun résultat renvoyé par le moteur."
+                });
                 a.Errors = 1;
                 return a;
             }
@@ -329,7 +381,13 @@ namespace EdgeManager
             a.ExitCode = PSX.Int(o, "ExitCode");
             a.Errors = PSX.Int(o, "Errors");
             foreach (var l in PSX.Items(o, "Results"))
-                a.Lines.Add(new ActionLine { Module = PSX.Str(l, "Module"), Title = PSX.Str(l, "Title"), Status = PSX.Str(l, "Status"), Message = PSX.Str(l, "Message") });
+                a.Lines.Add(new ActionLine
+                {
+                    Module = PSX.Str(l, "Module"),
+                    Title = PSX.Str(l, "Title"),
+                    Status = PSX.Str(l, "Status"),
+                    Message = PSX.Str(l, "Message")
+                });
             return a;
         }
     }

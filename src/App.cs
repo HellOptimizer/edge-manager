@@ -21,7 +21,7 @@ namespace EdgeManager
     public static class AppInfo
     {
         public const string Name = "Edge Manager";
-        public const string Version = "3.0.0";
+        public const string Version = "3.1.0";
         public const string Company = "Hell Optimizer";
         public const string Website = "https://helloptimizer.fr/software/edge-manager";
 

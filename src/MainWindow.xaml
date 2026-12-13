@@ -36,9 +36,17 @@
                             <Ellipse x:Name="SideStatusDot" Width="8" Height="8" Fill="{DynamicResource TextFaint}" VerticalAlignment="Center"/>
                             <TextBlock x:Name="SideStatusText" Text="Analyse…" Margin="8,0,0,0" FontWeight="SemiBold" FontSize="12.5"/>
                         </StackPanel>
-                        <TextBlock x:Name="SideVersion" Text="Version 3.0.0" Margin="16,4,0,0" FontSize="11.5" Foreground="{DynamicResource TextDim}"/>
+                        <TextBlock x:Name="SideVersion" Text="Version 3.1.0" Margin="16,4,0,0" FontSize="11.5" Foreground="{DynamicResource TextDim}"/>
                     </StackPanel>
                 </Border>
+
+                <Button x:Name="BtnSupport" DockPanel.Dock="Bottom" Style="{DynamicResource SecondaryButton}" Margin="0,0,0,10"
+                        HorizontalAlignment="Stretch" ToolTip="Soutenir Hell Optimizer par un don">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE006;" FontFamily="{DynamicResource IconFont}" FontSize="13" VerticalAlignment="Center" Foreground="{DynamicResource Accent}"/>
+                        <TextBlock Text="Soutenir" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                    </StackPanel>
+                </Button>
 
                 <StackPanel>
                     <TextBlock Text="NAVIGATION" Style="{DynamicResource Caption}" Margin="14,0,0,8"/>
@@ -366,12 +374,57 @@
                                 <Image Source="{DynamicResource LogoImage}" Width="96" Height="96" VerticalAlignment="Top"/>
                                 <StackPanel Grid.Column="1" Margin="26,0,0,0">
                                     <TextBlock Text="Edge Manager" FontSize="24" FontWeight="SemiBold"/>
-                                    <TextBlock x:Name="AboutVersion" Text="Version 3.0.0" Foreground="{DynamicResource TextDim}" Margin="0,3,0,0"/>
+                                    <TextBlock x:Name="AboutVersion" Text="Version 3.1.0" Foreground="{DynamicResource TextDim}" Margin="0,3,0,0"/>
                                     <TextBlock Style="{DynamicResource Dim}" FontSize="13.5" Margin="0,14,0,0" LineHeight="21"
                                                Text="Gestionnaire avancé de Microsoft Edge pour Windows 10 et 11. Désactive Edge de façon fiable et réversible à l'aide des mécanismes officiels de Windows, sans toucher à WebView2 dont dépendent de nombreuses applications."/>
                                     <TextBlock Margin="0,16,0,0">
                                         <Hyperlink x:Name="AboutLink" Foreground="{DynamicResource Accent}" TextDecorations="None">helloptimizer.fr/software/edge-manager</Hyperlink>
                                     </TextBlock>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Border Style="{DynamicResource Card}" Margin="0,14,0,0" Padding="26,20">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <StackPanel VerticalAlignment="Center">
+                                    <TextBlock x:Name="UpdateTitle" Text="Mises à jour" FontSize="15" FontWeight="SemiBold"/>
+                                    <TextBlock x:Name="UpdateText" Style="{DynamicResource Dim}" FontSize="13" Margin="0,4,0,0" TextWrapping="Wrap" LineHeight="20"
+                                               Text="Edge Manager ne se connecte à Internet que si vous le demandez&#160;: la recherche interroge GitHub, sans rien envoyer sur ce poste."/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="20,0,0,0">
+                                    <Button x:Name="BtnUpdateNotes" Style="{DynamicResource GhostButton}" Content="Nouveautés" Visibility="Collapsed" Margin="0,0,8,0"/>
+                                    <Button x:Name="BtnUpdateGet" Style="{DynamicResource PrimaryButton}" Content="Télécharger" Visibility="Collapsed" Margin="0,0,8,0"/>
+                                    <Button x:Name="BtnUpdateCheck" Style="{DynamicResource SecondaryButton}" Content="Rechercher une mise à jour"/>
+                                </StackPanel>
+                            </Grid>
+                        </Border>
+                        <Border Style="{DynamicResource Card}" Margin="0,14,0,0" Padding="26,20">
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Width="44" Height="44" CornerRadius="10" Background="{DynamicResource InfoSoft}" VerticalAlignment="Top">
+                                    <TextBlock Text="&#xE006;" FontFamily="{DynamicResource IconFont}" FontSize="19" Foreground="{DynamicResource Accent}"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Border>
+                                <StackPanel Grid.Column="1" Margin="18,0,0,0">
+                                    <TextBlock Text="Edge Manager est gratuit et le restera" FontSize="15" FontWeight="SemiBold"/>
+                                    <TextBlock Style="{DynamicResource Dim}" FontSize="13" Margin="0,5,0,0" TextWrapping="Wrap" LineHeight="20"
+                                               Text="Pas de publicité, pas de version payante, aucune donnée collectée. Edge Manager est développé par une seule personne, comme les guides de helloptimizer.fr. S'il vous a été utile, un don, même petit, aide à continuer."/>
+                                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                        <Button x:Name="BtnDonate" Style="{DynamicResource PrimaryButton}">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="&#xE006;" FontFamily="{DynamicResource IconFont}" FontSize="13" VerticalAlignment="Center"/>
+                                                <TextBlock Text="Faire un don" Margin="8,0,0,0" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+                                        <TextBlock Style="{DynamicResource Dim}" FontSize="12" VerticalAlignment="Center" Margin="14,0,0,0"
+                                                   Text="PayPal, carte bancaire ou soutien mensuel, sur helloptimizer.fr"/>
+                                    </StackPanel>
                                 </StackPanel>
                             </Grid>
                         </Border>

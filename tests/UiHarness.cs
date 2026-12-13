@@ -49,6 +49,7 @@ public static class UiHarness
                 Console.WriteLine(Field(controller, "Status") == null ? "[FAIL] Aucun état chargé" : "[PASS] État chargé dans l'interface");
                 SnapPages(controller, "dark");
                 SnapDialogs("dark");
+                SnapUndone(controller, "dark");
                 Theme.Apply("light");
                 SnapPages(controller, "light");
                 SnapDialogs("light");
@@ -80,6 +81,28 @@ public static class UiHarness
             Save(root, Path.Combine(Out, theme + "-" + names[i] + ".png"), "Bg");
         }
         show.Invoke(c, new object[] { 0 });
+    }
+
+    // Simule un module appliqué avec Edge Manager puis défait (mise à jour de Windows) : le tableau de bord doit
+    // afficher le bandeau « Réappliquer ». L'état réel est remis en place juste après la capture.
+    static void SnapUndone(MainController c, string theme)
+    {
+        var status = (StatusModel)Field(c, "Status");
+        var target = status.Modules[0];
+        foreach (var m in status.Modules) if (m.Id == "Tasks") target = m;
+        string state = target.State;
+        bool added = !status.AppliedModules.Contains(target.Id);
+        if (added) status.AppliedModules.Add(target.Id);
+        target.State = "Partial";
+        var render = typeof(MainController).GetMethod("RenderBanners", BindingFlags.NonPublic | BindingFlags.Instance);
+        render.Invoke(c, null);
+        var root = (FrameworkElement)c.Window.Content;
+        root.UpdateLayout();
+        c.Window.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+        Save(root, Path.Combine(Out, theme + "-8-undone.png"), "Bg");
+        target.State = state;
+        if (added) status.AppliedModules.Remove(target.Id);
+        render.Invoke(c, null);
     }
 
     static void SnapDialogs(string theme)

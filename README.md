@@ -4,7 +4,7 @@ Gestionnaire avancé de Microsoft Edge pour Windows 10 et 11, par Hell Optimizer
 Désactive Edge de façon fiable et **entièrement réversible**, sans casser WebView2 (Teams, Outlook, Widgets…).
 
 - Page de téléchargement : https://helloptimizer.fr/download/edge-manager
-- Version publiée : [Release v3.0.0](https://github.com/HellOptimizer/edge-manager/releases/tag/v3.0.0), exécutable identique à celui du site (voir `VERIFIER.md`)
+- Version publiée : [Release v3.1.0](https://github.com/HellOptimizer/edge-manager/releases/tag/v3.1.0), exécutable identique à celui du site (voir `VERIFIER.md`)
 
 ![Logo](assets/logo-256.png)
 
@@ -23,6 +23,8 @@ Désactive Edge de façon fiable et **entièrement réversible**, sans casser We
 ## Utilisation
 
 **Interface graphique** : double-cliquez sur `EdgeManager.exe`, acceptez l'invite d'administrateur, choisissez le profil puis cliquez sur **Désactiver Edge**. **Restaurer Edge** annule tout.
+
+Si une protection appliquée n'est plus en place (souvent après une mise à jour de Windows ou d'Edge), le tableau de bord le signale et propose **Réappliquer**. La page **À propos** donne la version et propose **Rechercher une mise à jour** : une requête à l'API publique de GitHub, faite seulement quand vous cliquez, sans rien envoyer sur le poste.
 
 **Script seul** : `powershell -ExecutionPolicy Bypass -File edge.ps1` ouvre un menu.
 

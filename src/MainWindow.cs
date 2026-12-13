@@ -173,6 +173,11 @@ namespace EdgeManager
                 catch { }
             };
             E<Hyperlink>("AboutLink").Click += (s, e) => Native.OpenUrl(AppInfo.Website);
+            E<Button>("BtnSupport").Click += (s, e) => Native.OpenUrl(Updates.SupportUrl);
+            E<Button>("BtnDonate").Click += (s, e) => Native.OpenUrl(Updates.SupportUrl);
+            E<Button>("BtnUpdateCheck").Click += async (s, e) => await CheckUpdateAsync();
+            E<Button>("BtnUpdateGet").Click += (s, e) => Native.OpenUrl(Updates.DownloadUrl);
+            E<Button>("BtnUpdateNotes").Click += (s, e) => { if (!string.IsNullOrEmpty(LastUpdate.ReleaseUrl)) Native.OpenUrl(LastUpdate.ReleaseUrl); };
 
             PresetRecommended.Checked += (s, e) => OnPresetChanged("Recommended");
             PresetStrict.Checked += (s, e) => OnPresetChanged("Strict");
@@ -578,6 +583,20 @@ namespace EdgeManager
                 AddBanner("Danger", "\uE783", "Le redirecteur d'Edge Manager est introuvable",
                     "Windows ne peut plus traiter les liens destinés à Edge. Réappliquez le blocage pour corriger.", "Réappliquer",
                     () => DoDisable(new[] { "Block" }, false));
+            // Modules appliqués avec Edge Manager, puis défaits par autre chose (mise à jour de Windows ou d'Edge, autre logiciel).
+            // « NotApplicable » n'en fait pas partie (rien à protéger, par exemple aucun raccourci Edge quand Edge est absent),
+            // et le cas du redirecteur introuvable a son propre bandeau juste au-dessus.
+            var undone = Status.AppliedModules
+                .Where(id => Status.Module(id).State == "Partial" || Status.Module(id).State == "NotApplied")
+                .Where(id => !(id == "Block" && Status.BlockMode == "Broken"))
+                .ToArray();
+            if (undone.Length > 0)
+                AddBanner("Warning", "\uE7BA",
+                    undone.Length == 1 ? "Un module ne protège plus ce poste" : undone.Length + " modules ne protègent plus ce poste",
+                    "Appliqué" + (undone.Length > 1 ? "s" : "") + " avec Edge Manager, " + (undone.Length > 1 ? "ils ne sont" : "il n'est")
+                        + " plus en place, souvent après une mise à jour de Windows ou d'Edge\u00a0: "
+                        + string.Join(", ", undone.Select(id => Status.Module(id).Title ?? id)) + ".",
+                    "Réappliquer", () => DoDisable(undone, false));
             if (Status.Legacy.Count > 0)
                 AddBanner("Warning", "\uE90F", Status.Legacy.Count + " résidu(s) de l'ancienne version 2.0 détecté(s)",
                     string.Join(" · ", Status.Legacy.Select(l => l.Description).Take(3)) + (Status.Legacy.Count > 3 ? " …" : ""),
@@ -890,6 +909,49 @@ namespace EdgeManager
             }
             SideStatusDot.SetResourceReference(Shape.FillProperty, tone);
             SideStatusText.Text = text;
+        }
+
+        UpdateInfo LastUpdate = new UpdateInfo();
+
+        async Task CheckUpdateAsync()
+        {
+            var title = E<TextBlock>("UpdateTitle");
+            var text = E<TextBlock>("UpdateText");
+            var check = E<Button>("BtnUpdateCheck");
+            var get = E<Button>("BtnUpdateGet");
+            var notes = E<Button>("BtnUpdateNotes");
+            check.IsEnabled = false;
+            title.SetResourceReference(TextBlock.ForegroundProperty, "Text");
+            title.Text = "Recherche en cours…";
+            text.Text = "Interrogation de GitHub.";
+            LastUpdate = await Task.Run(() => Updates.Check(AppInfo.Version));
+            check.IsEnabled = true;
+            get.Visibility = notes.Visibility = Visibility.Collapsed;
+            check.Visibility = Visibility.Visible;
+            if (!LastUpdate.Ok)
+            {
+                title.Text = "Recherche impossible";
+                title.SetResourceReference(TextBlock.ForegroundProperty, "Danger");
+                text.Text = LastUpdate.Error;
+                check.Content = "Réessayer";
+            }
+            else if (LastUpdate.Newer)
+            {
+                title.Text = "La version " + LastUpdate.Latest + " est disponible";
+                title.SetResourceReference(TextBlock.ForegroundProperty, "Accent");
+                text.Text = "Publiée le " + Updates.FrenchDate(LastUpdate.Date) + ". Vous utilisez la version " + AppInfo.Version
+                    + ". Téléchargez-la sur helloptimizer.fr.";
+                get.Visibility = notes.Visibility = Visibility.Visible;
+                check.Visibility = Visibility.Collapsed;
+            }
+            else
+            {
+                title.Text = "Vous avez la dernière version";
+                text.Text = LastUpdate.Latest == AppInfo.Version && LastUpdate.Date.Length > 0
+                    ? "Edge Manager " + AppInfo.Version + ", publiée le " + Updates.FrenchDate(LastUpdate.Date) + "."
+                    : "Edge Manager " + AppInfo.Version + ". Dernière version publiée sur GitHub\u00a0: " + LastUpdate.Latest + ".";
+                check.Content = "Vérifier à nouveau";
+            }
         }
 
         void RenderAbout()

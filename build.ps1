@@ -1,66 +1,48 @@
 ﻿<#
-    Compile EdgeManager.exe avec le compilateur C# intégré à Windows (.NET Framework 4.8).
-    Aucune installation requise (ni Visual Studio, ni SDK).
+    Compile EdgeManager.exe (Rust, cible x86_64-pc-windows-gnu) et le copie dans dist\.
 
-    Utilisation :  powershell -ExecutionPolicy Bypass -File build.ps1
+    Prérequis :
+      - Rust installé avec rustup, chaîne « stable-x86_64-pc-windows-gnu » (version indiquée dans VERIFIER.md) ;
+      - dlltool et as (binutils MinGW-w64) dans le PATH, par exemple ceux du paquet MSYS2
+        « mingw-w64-ucrt-x86_64-binutils ». Le paramètre -Binutils ajoute leur dossier au PATH.
+
+    Utilisation :  powershell -ExecutionPolicy Bypass -File build.ps1 [-Binutils C:\msys64\ucrt64\bin]
 #>
-param([switch]$SkipIcon)
+param([string]$Binutils = '')
 
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-$src = Join-Path $root 'src'
-$assets = Join-Path $root 'assets'
-$dist = Join-Path $root 'dist'
+Set-Location $root
+if ($Binutils) { $env:PATH = "$Binutils;$env:PATH" }
+foreach ($tool in 'cargo', 'dlltool', 'as') {
+    if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool introuvable dans le PATH (voir l'en-tête de build.ps1)." }
+}
 
 Write-Host ''
 Write-Host '  Edge Manager - compilation' -ForegroundColor Cyan
 
-# 1. Icône
-if (-not $SkipIcon -or -not (Test-Path (Join-Path $assets 'EdgeManager.ico'))) {
-    & powershell.exe -NoProfile -ExecutionPolicy Bypass -STA -File (Join-Path $root 'tools\New-Icon.ps1') -OutDir $assets
-    if ($LASTEXITCODE -ne 0) { throw "Génération de l'icône impossible." }
-}
+# Chemins neutres dans l'exe : sans cela, les messages d'erreur internes des dépendances garderaient
+# le chemin complet du dossier Cargo (et donc le nom du compte Windows), et l'exe changerait d'un PC à l'autre.
+$cargoHome = if ($env:CARGO_HOME) { $env:CARGO_HOME } else { Join-Path $env:USERPROFILE '.cargo' }
+$env:CARGO_ENCODED_RUSTFLAGS = @(
+    "--remap-path-prefix=$cargoHome=/cargo",
+    "--remap-path-prefix=$root=/edge-manager"
+) -join [char]0x1f
 
-# 2. Vérification du moteur PowerShell embarqué
-$tokens = $null; $errors = $null
-[void][System.Management.Automation.Language.Parser]::ParseFile((Join-Path $root 'edge.ps1'), [ref]$tokens, [ref]$errors)
-if ($errors) { $errors | ForEach-Object { Write-Host "  edge.ps1 L$($_.Extent.StartLineNumber) : $($_.Message)" -ForegroundColor Red }; throw 'Erreur de syntaxe dans edge.ps1' }
+# Cargo écrit sa progression sur la sortie d'erreur : Windows PowerShell 5.1 ne doit pas la prendre pour un échec
+$ErrorActionPreference = 'Continue'
+cargo build --release --locked --target x86_64-pc-windows-gnu
+$code = $LASTEXITCODE
+$ErrorActionPreference = 'Stop'
+if ($code -ne 0) { throw "Échec de la compilation (code $code)." }
 
-# 3. Compilation
-$fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319'
-if (-not (Test-Path $fw)) { $fw = Join-Path $env:WINDIR 'Microsoft.NET\Framework\v4.0.30319' }
-$csc = Join-Path $fw 'csc.exe'
-$wpf = Join-Path $fw 'WPF'
-$sma = Get-ChildItem (Join-Path $env:WINDIR 'Microsoft.NET\assembly\GAC_MSIL\System.Management.Automation') -Recurse -Filter 'System.Management.Automation.dll' |
-       Select-Object -First 1 -ExpandProperty FullName
-if (-not (Test-Path $csc)) { throw "Compilateur introuvable : $csc" }
-if (-not $sma) { throw 'System.Management.Automation.dll introuvable (Windows PowerShell 5.1 requis).' }
-
+$dist = Join-Path $root 'dist'
 if (-not (Test-Path $dist)) { New-Item -ItemType Directory -Path $dist | Out-Null }
 $out = Join-Path $dist 'EdgeManager.exe'
-
-$cscArgs = @(
-    '/nologo', '/target:winexe', '/platform:anycpu', '/optimize+', '/utf8output', '/nowarn:1607',
-    "/out:$out",
-    "/win32icon:$(Join-Path $assets 'EdgeManager.ico')",
-    "/win32manifest:$(Join-Path $src 'app.manifest')",
-    "/r:$(Join-Path $wpf 'PresentationFramework.dll')",
-    "/r:$(Join-Path $wpf 'PresentationCore.dll')",
-    "/r:$(Join-Path $wpf 'WindowsBase.dll')",
-    "/r:$(Join-Path $fw 'System.Xaml.dll')",
-    "/r:$sma",
-    '/r:System.dll', '/r:System.Core.dll', '/r:System.Xml.dll',
-    "/resource:$(Join-Path $root 'edge.ps1'),EdgeManager.Engine.ps1",
-    "/resource:$(Join-Path $src 'Theme.xaml'),EdgeManager.Theme.xaml",
-    "/resource:$(Join-Path $src 'MainWindow.xaml'),EdgeManager.MainWindow.xaml",
-    "/resource:$(Join-Path $src 'Dialog.xaml'),EdgeManager.Dialog.xaml",
-    "/resource:$(Join-Path $src 'Notice.xaml'),EdgeManager.Notice.xaml",
-    "/resource:$(Join-Path $assets 'EdgeManager.ico'),EdgeManager.Icon.ico"
-) + @(Get-ChildItem (Join-Path $src '*.cs') | ForEach-Object { $_.FullName })
-
-& $csc @cscArgs
-if ($LASTEXITCODE -ne 0) { throw "Échec de la compilation (code $LASTEXITCODE)." }
+Copy-Item (Join-Path $root 'target\x86_64-pc-windows-gnu\release\EdgeManager.exe') $out -Force
 
 $item = Get-Item $out
-Write-Host ("  OK : {0}  ({1:N0} Ko, version {2})" -f $out, ($item.Length / 1KB), $item.VersionInfo.FileVersion) -ForegroundColor Green
+$hash = (Get-FileHash $out -Algorithm SHA256).Hash.ToLower()
+Write-Host ("  OK : {0}  ({1:N0} Ko, version {2})" -f $out, ($item.Length / 1KB), $item.VersionInfo.ProductVersion) -ForegroundColor Green
+Write-Host "  SHA-256 : $hash"
 Write-Host ''

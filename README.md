@@ -2,25 +2,31 @@
 
 Edge Manager désactive Microsoft Edge sous Windows 10 et 11, et sait le remettre exactement comme avant. Il ne casse pas WebView2, dont Teams, Outlook ou les Widgets ont besoin (le profil Strict suspend toutefois ses mises à jour, voir plus bas).
 
-![Edge Manager 3.1.0, le tableau de bord](docs/tableau-de-bord.webp)
+![Edge Manager 4.0.0, le tableau de bord](docs/tableau-de-bord.webp)
 
 *Sur mon PC : Edge est bloqué, et les liens qui lui étaient destinés s’ouvrent dans Brave.*
 
+## Ce qui change avec la version 4.0
+
+Edge Manager est réécrit en Rust. C’est désormais un seul exe autonome : il n’a plus besoin de .NET Framework ni de PowerShell. L’interface est nouvelle : au centre du tableau de bord, un anneau entoure msedge.exe avec un segment par protection, vert quand elle est en place, orange si elle a été défaite depuis.
+
+Le reste ne bouge pas : mêmes protections, même ligne de commande, mêmes codes de retour. La version 4.0 relit ce qu’a fait la 3.x (`HKLM\SOFTWARE\EdgeManager`, `C:\ProgramData\EdgeManager`) et sait donc le restaurer. Seul le menu en console `edge.ps1` disparaît : la ligne de commande de l’exe fait la même chose.
+
 ## Télécharger
 
-Prenez l’exe de la [dernière Release](https://github.com/HellOptimizer/edge-manager/releases/latest) ou celui de la [page du site](https://helloptimizer.fr/download/edge-manager), c’est le même fichier. Il n’y a rien à installer : .NET Framework 4.8, dont il a besoin, fait déjà partie de Windows.
+Prenez l’exe de la [dernière Release](https://github.com/HellOptimizer/edge-manager/releases/latest) ou celui de la [page du site](https://helloptimizer.fr/download/edge-manager), c’est le même fichier. Il n’y a rien à installer.
 
-L’exe n’est pas signé, donc SmartScreen affiche « Éditeur inconnu » au premier lancement. Si vous voulez vérifier avant de le lancer, [VERIFIER.md](VERIFIER.md) explique comment le comparer aux sources de ce dépôt.
+L’exe n’est pas signé, donc SmartScreen affiche « Éditeur inconnu » au premier lancement. Si vous voulez vérifier avant de le lancer, [VERIFIER.md](VERIFIER.md) explique comment le recompiler depuis ce dépôt et retrouver exactement le même fichier.
 
 ## Utilisation
 
-Double-cliquez sur `EdgeManager.exe`, acceptez l’invite d’administrateur, choisissez le profil puis cliquez sur **Désactiver Edge**. **Restaurer Edge** annule tout.
+Double-cliquez sur `EdgeManager.exe`, acceptez l’invite d’administrateur, choisissez le profil puis cliquez sur **Désactiver Edge**. **Restaurer Edge** annule tout. Un clic sur une protection de l’anneau ouvre son détail dans la page **Modules**.
 
-Après une mise à jour de Windows ou d’Edge, il arrive qu’une protection saute. Le tableau de bord le signale alors et propose **Réappliquer**.
+Après une mise à jour de Windows ou d’Edge, il arrive qu’une protection saute. Son segment passe alors à l’orange et le tableau de bord propose **Réappliquer**.
+
+Sans droits d’administrateur, Edge Manager s’ouvre en lecture seule : il montre l’état du poste et propose de se relancer en administrateur.
 
 La page **À propos** donne la version et propose **Rechercher une mise à jour**. Rien ne part tant que vous ne cliquez pas : c’est une requête à l’API publique de GitHub, et aucune information sur votre PC n’est envoyée.
-
-Vous pouvez aussi vous passer de l’interface : `powershell -ExecutionPolicy Bypass -File edge.ps1` ouvre un menu dans la console.
 
 ## Les deux profils
 
@@ -45,10 +51,9 @@ EdgeManager.exe /disable /strict /search:google /silent
 EdgeManager.exe /disable /modules:Policies,Block /noredirect
 EdgeManager.exe /enable /silent
 EdgeManager.exe /status /json /out:C:\inventaire\edge.json
-powershell -ExecutionPolicy Bypass -File edge.ps1 -Action Disable -Silent
 ```
 
-Codes de retour : `0` succès, `1` échec, `2` partiel, `3` droits insuffisants, `4` erreur de syntaxe. Comme l’exe est une application graphique, utilisez `start /wait` dans cmd.exe pour attendre qu’il ait fini.
+Codes de retour : `0` succès, `1` échec, `2` partiel, `3` droits insuffisants, `4` erreur de syntaxe. Comme l’exe est une application graphique, utilisez `start /wait` dans cmd.exe pour attendre qu’il ait fini. `EdgeManager.exe /help` liste toutes les options.
 
 ## Ce qui est gardé, et où
 
@@ -56,30 +61,32 @@ Codes de retour : `0` succès, `1` échec, `2` partiel, `3` droits insuffisants
 - Le journal est dans `C:\ProgramData\EdgeManager\Logs\EdgeManager.log` : tout le monde peut le lire, seuls les administrateurs peuvent le modifier.
 - Le fichier hosts et les raccourcis d’origine sont copiés dans `C:\ProgramData\EdgeManager\Backup`.
 - Le redirecteur n’est installé dans `C:\Program Files\Edge Manager` que si la redirection est active, et il est supprimé à la restauration. Pour le déboguer, définissez la variable d’environnement `EDGEMANAGER_TRACE=C:\chemin\trace.log`.
-- Si vous aviez utilisé l’ancien script (v2), ses réglages erronés sont détectés et nettoyés : bouton *Réparer*, `/repair` ou `-Action Repair`.
+- Si vous aviez utilisé l’ancien script (v2), ses réglages erronés sont détectés et nettoyés : bouton *Réparer* ou `/repair`.
 
 Les réglages propres à un compte (raccourcis du Bureau personnel, navigateur par défaut, nettoyage des données d’Edge) s’appliquent au compte qui lance Edge Manager en administrateur.
 
 ## Compiler et tester
 
-Pas besoin de Visual Studio : `build.ps1` utilise le compilateur fourni avec Windows.
+Il faut Rust (chaîne `x86_64-pc-windows-gnu`, installée avec rustup) et les binutils MinGW-w64, par exemple ceux de MSYS2 (paquet `mingw-w64-ucrt-x86_64-binutils`) :
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File build.ps1               # icône + EdgeManager.exe
-powershell -ExecutionPolicy Bypass -File tests\Test-Engine.ps1    # 44 tests du moteur (sans droits admin)
-powershell -ExecutionPolicy Bypass -File tests\Run-UiTests.ps1    # redirecteur + rendu de l'interface
-# En administrateur : désactivation, vérifications, restauration, comparaison avant/après
-powershell -ExecutionPolicy Bypass -File tests\Test-EndToEnd.ps1
+powershell -ExecutionPolicy Bypass -File build.ps1 -Binutils C:\msys64\ucrt64\bin   # dist\EdgeManager.exe
+cargo test --target x86_64-pc-windows-gnu
 ```
+
+Les tests couvrent le redirecteur (recherche Windows, liens, fichiers locaux, schémas refusés), le fichier hosts, la relecture d’un état écrit par la version 3.x et les numéros de version.
 
 ## Où est quoi
 
-- `edge.ps1` : le moteur. Il marche seul (menu ou ligne de commande) et il est intégré à l’exe.
-- `src/` : l’application en C# et XAML (fenêtre, ligne de commande, redirecteur, recherche de mise à jour).
-- `tests/` : les tests du moteur, de l’interface, et le test de bout en bout.
+- `src/main.rs` : le point d’entrée, qui choisit entre l’interface, la ligne de commande et le redirecteur.
+- `src/engine.rs` : le moteur (les six modules, l’état du poste, la restauration).
+- `src/gui/` : l’interface ; `schematic.rs` dessine l’anneau du tableau de bord.
+- `src/cli.rs`, `src/redirect.rs`, `src/hosts.rs`, `src/update.rs` : la ligne de commande, le redirecteur, le fichier hosts et la recherche de mise à jour.
+- `build.rs` : l’icône, le manifeste et les informations de version intégrés à l’exe.
 - `assets/`, `tools/New-Icon.ps1` : le logo et l’icône.
-- `tools/verify_release.py` : la vérification décrite dans [VERIFIER.md](VERIFIER.md).
 - `archive/edge_v2_original.ps1` : l’ancien script, gardé pour référence.
+
+La version 3.x (C# et PowerShell) reste consultable sur l’étiquette [`v3.1.0`](https://github.com/HellOptimizer/edge-manager/tree/v3.1.0).
 
 ## Un problème, une idée ?
 

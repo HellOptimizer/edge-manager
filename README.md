@@ -1,6 +1,6 @@
 # Edge Manager
 
-Edge Manager désactive Microsoft Edge sous Windows 10 et 11, et sait le remettre exactement comme avant. Il ne casse pas WebView2, dont Teams, Outlook ou les Widgets ont besoin (le profil Strict suspend toutefois ses mises à jour, voir plus bas).
+Edge Manager désactive Microsoft Edge et sait le remettre exactement comme avant. Il est testé sous Windows 11 26H2 ; Windows 10 est visé, sans essai publié. Il ne casse pas WebView2, dont Teams, Outlook ou les Widgets ont besoin (le profil Strict suspend toutefois ses mises à jour, voir plus bas).
 
 ![Edge Manager 4.0.0, le tableau de bord](docs/tableau-de-bord.webp)
 
